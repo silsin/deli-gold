@@ -8,18 +8,27 @@ Three public helpers:
 """
 
 import logging
+import ssl
 from typing import Any
 
 import aiohttp
 
 logger = logging.getLogger(__name__)
 
+# Connector that works for both http:// and https:// without enforcing SSL
+_CONNECTOR = aiohttp.TCPConnector(ssl=False)
+
+
+def _session() -> aiohttp.ClientSession:
+    """Return a ClientSession with SSL verification disabled (supports http://)."""
+    return aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False))
+
 
 async def fetch_categories(website_url: str, api_key: str) -> list[dict]:
     """Return a list of {id, name} dicts from GET {website_url}/api/categories."""
     url = f"{website_url.rstrip('/')}/api/categories"
     try:
-        async with aiohttp.ClientSession() as session:
+        async with _session() as session:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
                 resp.raise_for_status()
                 data = await resp.json()
@@ -50,7 +59,7 @@ async def upload_media(
     url = f"{website_url.rstrip('/')}/api/admin/upload"
     headers = {"X-Bot-Key": api_key}
     try:
-        async with aiohttp.ClientSession() as session:
+        async with _session() as session:
             form = aiohttp.FormData()
             form.add_field(
                 "file",
@@ -87,7 +96,7 @@ async def create_product(
         "Content-Type": "application/json",
     }
     try:
-        async with aiohttp.ClientSession() as session:
+        async with _session() as session:
             async with session.post(
                 url,
                 json=payload,
