@@ -93,7 +93,7 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
             "پیش‌نمایش با آخرین قیمت موجود نمایش داده می‌شود."
         )
 
-    text = format_post(
+    text = await format_post(
         product_name=data["product_name"],
         weight=float(data["weight"]),
         size=data["size"],
@@ -247,7 +247,7 @@ async def _confirm_and_publish(
         ]
     )
 
-    text = format_post(
+    text = await format_post(
         product_name=data["product_name"],
         weight=float(data["weight"]),
         size=data["size"],

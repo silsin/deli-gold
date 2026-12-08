@@ -35,6 +35,13 @@ async def init_db() -> None:
             "products_url": "https://maarble.ir",
             "channel_id": CHANNEL_ID,
             "admin_ids": ",".join(str(i) for i in ADMIN_IDS),
+            "order_id": "@maarble_co",
+            "phone1": "021-22710514",
+            "phone2": "09355300000",
+            "address": "تهران، تجریش، پاساژ قائم، طبقه G2 ، پلاک ۲۲۷",
+            "shipping_note": "ارسال رایگان برای خرید بالای ۲۵ گرم",
+            "instagram": "instagram.com/maarble.ir",
+            "website": "maarble.ir",
         }
         for key, value in defaults.items():
             await db.execute(
