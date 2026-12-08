@@ -109,6 +109,8 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
                 InlineKeyboardButton("✏️ ویرایش", callback_data=CB_EDIT),
             ],
             [InlineKeyboardButton("❌ لغو", callback_data=CB_CANCEL)],
+            [InlineKeyboardButton("استعلام قیمت لحظه‌ای 💰", callback_data="preview_price")],
+            [InlineKeyboardButton("محصولات دیگر 🛍", url=await get_setting("products_url") or "https://maarble.ir")],
         ]
     )
 
@@ -229,6 +231,24 @@ async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
 
     if data_str == CB_CANCEL:
         return await _cancel(update, context)
+
+    if data_str == "preview_price":
+        data = context.user_data
+        try:
+            price_per_gram = await get_active_price()
+        except ValueError as exc:
+            await query.answer(str(exc), show_alert=True)
+            return PREVIEW
+        from templates.message_template import format_price
+        final_price = int(float(data["weight"]) * price_per_gram * (1 + float(data["fee"]) / 100))
+        await query.answer(
+            f"✨ {data['product_name']}\n"
+            f"وزن: {data['weight']} گرم\n"
+            f"فی: {format_price(price_per_gram)} تومان\n"
+            f"قیمت نهایی: {format_price(final_price)} تومان",
+            show_alert=True,
+        )
+        return PREVIEW
 
     return PREVIEW
 
@@ -509,6 +529,7 @@ def build_post_creator_handler() -> ConversationHandler:
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_EDIT}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CANCEL}$"),
+                CallbackQueryHandler(preview_callback, pattern=r"^preview_price$"),
             ],
             EDIT_FIELD: [
                 CallbackQueryHandler(
