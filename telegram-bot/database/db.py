@@ -45,6 +45,7 @@ async def init_db() -> None:
             "website_post_enabled": "0",
             "website_url": "",
             "website_api_key": "",
+            "website_public_url": "",
         }
         for key, value in defaults.items():
             await db.execute(

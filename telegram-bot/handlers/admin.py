@@ -37,7 +37,8 @@ logger = logging.getLogger(__name__)
     AWAIT_WEBSITE,
     AWAIT_WEBSITE_URL,
     AWAIT_WEBSITE_API_KEY,
-) = range(13)
+    AWAIT_PUBLIC_URL,
+) = range(14)
 
 # Callback data
 CB_SOURCE_DELIGOLD = "settings:source:deligold"
@@ -52,6 +53,7 @@ CB_CHANGE_ADDRESS = "settings:change:address"
 CB_CHANGE_SHIPPING = "settings:change:shipping"
 CB_CHANGE_INSTAGRAM = "settings:change:instagram"
 CB_CHANGE_WEBSITE = "settings:change:website"
+CB_CHANGE_PUBLIC_URL = "settings:change:public_url"
 CB_SETTINGS_BACK = "settings:back"
 CB_SETTINGS_CLOSE = "settings:close"
 CB_TOGGLE_WEBSITE_POST = "settings:toggle:website_post"
@@ -131,7 +133,8 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
                 InlineKeyboardButton("🌐 وبسایت", callback_data=CB_CHANGE_WEBSITE),
             ],
             [InlineKeyboardButton(website_toggle_label, callback_data=CB_TOGGLE_WEBSITE_POST)],
-            [InlineKeyboardButton("🔗 آدرس سایت", callback_data=CB_CHANGE_WEBSITE_URL)],
+            [InlineKeyboardButton("🔗 آدرس داخلی سایت", callback_data=CB_CHANGE_WEBSITE_URL)],
+            [InlineKeyboardButton("🌍 آدرس عمومی سایت", callback_data=CB_CHANGE_PUBLIC_URL)],
             [InlineKeyboardButton("🔑 کلید API سایت", callback_data=CB_CHANGE_WEBSITE_API_KEY)],
             [InlineKeyboardButton("❌ بستن", callback_data=CB_SETTINGS_CLOSE)],
         ]
@@ -242,6 +245,10 @@ async def settings_callback(
         await query.edit_message_text("🔑 کلید API سایت را وارد کنید:")
         return AWAIT_WEBSITE_API_KEY
 
+    if cb == CB_CHANGE_PUBLIC_URL:
+        await query.edit_message_text("🌍 آدرس عمومی سایت را وارد کنید (مثال: https://deligold.ir):")
+        return AWAIT_PUBLIC_URL
+
     if cb == CB_SETTINGS_CLOSE:
         await query.edit_message_text("✅ تنظیمات بسته شد.")
         return ConversationHandler.END
@@ -343,6 +350,9 @@ async def receive_website_url(update: Update, context: ContextTypes.DEFAULT_TYPE
 async def receive_website_api_key(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     return await _simple_setting(update, "website_api_key", "کلید API سایت")
 
+async def receive_public_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    return await _simple_setting(update, "website_public_url", "آدرس عمومی سایت")
+
 
 async def cancel_settings(
     update: Update, context: ContextTypes.DEFAULT_TYPE
@@ -400,6 +410,9 @@ def build_settings_handler() -> ConversationHandler:
             ],
             AWAIT_WEBSITE_API_KEY: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_website_api_key)
+            ],
+            AWAIT_PUBLIC_URL: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_public_url)
             ],
         },
         fallbacks=[CommandHandler("cancel", cancel_settings)],

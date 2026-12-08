@@ -494,8 +494,9 @@ async def _post_to_website(
         # 6. Create product on website
         result = await create_product(website_url, api_key, payload)
         product_slug = result.get("slug", "")
+        public_url = await get_setting("website_public_url") or website_url
         await query.message.reply_text(
-            f"✅ محصول در سایت ثبت شد: {website_url.rstrip('/')}/products/{product_slug}"
+            f"✅ محصول در سایت ثبت شد: {public_url.rstrip('/')}/products/{product_slug}"
         )
 
     except Exception as exc:
