@@ -1,0 +1,8 @@
+dist
+*.txt
+node_modules
+*.log
+*.error
+*.node_modules
+*.err
+package-lock.json

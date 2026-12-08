@@ -35,6 +35,7 @@ yarn-error.log*
 *.txt
 # env files (can opt-in for committing if needed)
 #.env*
+delly-api/dist
 
 # vercel
 .vercel

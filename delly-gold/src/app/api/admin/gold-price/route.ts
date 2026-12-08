@@ -39,6 +39,14 @@ export interface GoldMarketData {
   updatedAt: number;
   rates?: GoldRates;
   changes?: Partial<Record<keyof GoldRates, RateChange>>;
+  /**
+   * Per-side quotes (rate-keyed, Toman): akbari's board publishes BOTH sides
+   * of every row — buy = base + margin, sell = base − margin — and the PWA
+   * must show/execute those, not a synthesized symmetric fee. Present only
+   * when the source actually carries margins (akbari).
+   */
+  buys?: Partial<GoldRates>;
+  sells?: Partial<GoldRates>;
   cached?: boolean;
   stale?: boolean;
   fallback?: boolean;
@@ -548,6 +556,9 @@ interface AkbariPriceItem {
   isActive: number;
   allowBuy: number;
   allowSell: number;
+  /** Shop margin for this row, Rial — the board quotes base ± (profit + masterProfit). */
+  profit: number;
+  masterProfit: number;
   sortId: number;
   lastUpdateTime?: string;
 }
@@ -568,6 +579,9 @@ export interface AkbariRawItem {
   isActive: number;
   allowBuy: number;
   allowSell: number;
+  /** Shop margin for this row, Rial (raw passthrough — feeds the trade quotes). */
+  profit: number;
+  masterProfit: number;
   sortId: number;
   lastUpdateTime?: string;
 }
@@ -674,6 +688,41 @@ function buildAkbariPayload(
   const head = changes.gold18k ?? { amount: 0, percent: 0, isUp: true };
   const stamp = items.map(i => i.lastUpdateTime ?? "").filter(Boolean).sort().pop();
   const prevRate = prev?.rates?.gold18k ?? 0;
+
+  // ── Per-side quotes ──────────────────────────────────────────────────────
+  // akbari's board shows two numbers per row (verified against their app):
+  //   خرید (right)  = price + profit + masterProfit
+  //   فروشی (left) = price − profit − masterProfit   — Rial margins per row.
+  // Convert with the same unit math as the base rate so gold stays Toman/gram
+  // and coins stay Toman/piece; only rows whose rate we publish get quotes.
+  const buys: Partial<GoldRates> = {};
+  const sells: Partial<GoldRates> = {};
+  const goldMargin = (primary.profit ?? 0) + (primary.masterProfit ?? 0);
+  const buyAdj = adjPrice + goldMargin;
+  const sellAdj = Math.max(adjPrice - goldMargin, 1);
+  if (gold18k > 0) {
+    const to18 = (v: number) => Math.round((v / 10 / MESGHAL_G) * (ayar / 750));
+    buys.gold18k = to18(buyAdj);
+    sells.gold18k = to18(sellAdj);
+    buys.gold24k = Math.round((buys.gold18k ?? 0) * 24 / 18);
+    sells.gold24k = Math.round((sells.gold18k ?? 0) * 24 / 18);
+    buys.mazanehTehran = Math.round((buyAdj / 10) * (700 / ayar));
+    sells.mazanehTehran = Math.round((sellAdj / 10) * (700 / ayar));
+  }
+  const coinQuote = (row: AkbariPriceItem | null | undefined, key: keyof GoldRates) => {
+    if (!row || !rates[key]) return;
+    const m = (row.profit ?? 0) + (row.masterProfit ?? 0);
+    const buy = Math.round((row.price + m) / 10);
+    const sell = Math.round(Math.max(row.price - m, 1) / 10);
+    if (buy > 0) buys[key] = buy;
+    if (sell > 0) sells[key] = sell;
+  };
+  coinQuote(coinNew, "coinNew");
+  coinQuote(coinOld, "coinOld");
+  coinQuote(coinHalf, "coinHalf");
+  coinQuote(coinQuarter, "coinQuarter");
+  coinQuote(coinGram, "coinGram");
+
   // Raw rows, passed through untouched — the board renders this 1:1
   // (same names, same Rial prices) when «دلی گلد» is the active source.
   const akbariItems: AkbariRawItem[] = [...items]
@@ -689,6 +738,8 @@ function buildAkbariPayload(
       isActive: i.isActive,
       allowBuy: i.allowBuy ?? 0,
       allowSell: i.allowSell ?? 0,
+      profit: i.profit ?? 0,
+      masterProfit: i.masterProfit ?? 0,
       sortId: i.sortId,
       ...(i.lastUpdateTime ? { lastUpdateTime: i.lastUpdateTime } : {}),
     }));
@@ -707,6 +758,7 @@ function buildAkbariPayload(
     updatedAt: Date.now(),
     rates,
     changes,
+    ...(Object.keys(buys).length ? { buys, sells } : {}),
     akbariItems,
     sourceKey: "akbari",
     ...(stamp ? { unionUpdatedAt: stamp } : {}),
@@ -842,6 +894,8 @@ interface RateSnapshot {
   isUp: boolean;
   rates?: GoldRates;
   changes?: Partial<Record<keyof GoldRates, RateChange>>;
+  buys?: Partial<GoldRates>;
+  sells?: Partial<GoldRates>;
   akbariItems?: AkbariRawItem[];
   unionUpdatedAt?: string;
 }
@@ -880,6 +934,7 @@ function saveSnapshot(d: GoldMarketData): void {
     isUp: d.isUp,
     rates,
     changes,
+    ...(d.buys && d.sells ? { buys: d.buys, sells: d.sells } : {}),
     ...(d.akbariItems ? { akbariItems: d.akbariItems } : {}),
     unionUpdatedAt: d.unionUpdatedAt,
   };
@@ -908,6 +963,7 @@ function snapshotPayload(snap: RateSnapshot): GoldMarketData {
     updatedAt: snap.at,
     rates: snap.rates,
     changes: snap.changes,
+    ...(snap.buys && snap.sells ? { buys: snap.buys, sells: snap.sells } : {}),
     ...(snap.akbariItems ? { akbariItems: snap.akbariItems } : {}),
     sourceKey: key,
     unionUpdatedAt: snap.unionUpdatedAt,
