@@ -1,0 +1,98 @@
+import aiosqlite
+import os
+
+DB_PATH = os.path.join(os.path.dirname(__file__), "settings.db")
+
+
+async def init_db() -> None:
+    """Create the settings and pending_posts tables; insert defaults if not present."""
+    from config import CHANNEL_ID, ADMIN_IDS
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS settings (
+                key   TEXT PRIMARY KEY,
+                value TEXT
+            )
+            """
+        )
+        await db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pending_posts (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                weight       REAL    NOT NULL,
+                fee          REAL    NOT NULL,
+                product_name TEXT    NOT NULL,
+                product_code TEXT    NOT NULL
+            )
+            """
+        )
+        await db.commit()
+
+        defaults = {
+            "source": "deligold",
+            "products_url": "https://maarble.ir",
+            "channel_id": CHANNEL_ID,
+            "admin_ids": ",".join(str(i) for i in ADMIN_IDS),
+        }
+        for key, value in defaults.items():
+            await db.execute(
+                "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)",
+                (key, value),
+            )
+        await db.commit()
+
+
+async def get_setting(key: str) -> str:
+    """Return the value for key, or empty string if missing."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute(
+            "SELECT value FROM settings WHERE key = ?", (key,)
+        ) as cursor:
+            row = await cursor.fetchone()
+            return row[0] if row else ""
+
+
+async def set_setting(key: str, value: str) -> None:
+    """Upsert a setting."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+        await db.commit()
+
+
+async def save_pending_post(
+    weight: float, fee: float, product_name: str, product_code: str
+) -> int:
+    """Insert a pending post and return its auto-increment ID."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        cursor = await db.execute(
+            "INSERT INTO pending_posts (weight, fee, product_name, product_code) "
+            "VALUES (?, ?, ?, ?)",
+            (weight, fee, product_name, product_code),
+        )
+        await db.commit()
+        return cursor.lastrowid
+
+
+async def get_pending_post(post_id: int) -> dict | None:
+    """Return the pending post row as a dict, or None if not found."""
+    async with aiosqlite.connect(DB_PATH) as db:
+        async with db.execute(
+            "SELECT weight, fee, product_name, product_code "
+            "FROM pending_posts WHERE id = ?",
+            (post_id,),
+        ) as cursor:
+            row = await cursor.fetchone()
+            if row is None:
+                return None
+            return {
+                "weight": row[0],
+                "fee": row[1],
+                "product_name": row[2],
+                "product_code": row[3],
+            }
