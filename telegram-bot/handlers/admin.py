@@ -308,7 +308,10 @@ async def cancel_settings(
 
 def build_settings_handler() -> ConversationHandler:
     return ConversationHandler(
-        entry_points=[CommandHandler("settings", settings_command)],
+        entry_points=[
+            CommandHandler("settings", settings_command),
+            MessageHandler(filters.TEXT & filters.Regex(r"^⚙️ تنظیمات$"), settings_command),
+        ],
         states={
             SETTINGS_MENU: [
                 CallbackQueryHandler(settings_callback, pattern=r"^settings:")

@@ -463,7 +463,10 @@ async def price_query_callback(
 
 def build_post_creator_handler() -> ConversationHandler:
     return ConversationHandler(
-        entry_points=[CommandHandler("newpost", newpost_start)],
+        entry_points=[
+            CommandHandler("newpost", newpost_start),
+            MessageHandler(filters.TEXT & filters.Regex(r"^📝 پست جدید$"), newpost_start),
+        ],
         states={
             ASK_NAME: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, ask_weight)

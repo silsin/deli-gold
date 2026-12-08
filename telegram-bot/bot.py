@@ -53,20 +53,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def keyboard_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Route persistent keyboard button taps to the right command."""
-    from config import ADMIN_IDS
-    if update.effective_user.id not in ADMIN_IDS:
-        return
-    text = update.message.text
-    if text == "📝 پست جدید":
-        update.message.text = "/newpost"
-        await update.message.reply_text("📝 نام محصول را وارد کنید:")
-        # Delegate to the conversation by injecting /newpost
-        from handlers.post_creator import newpost_start
-        await newpost_start(update, context)
-    elif text == "⚙️ تنظیمات":
-        from handlers.admin import settings_command
-        await settings_command(update, context)
+    pass  # routing handled inside conversation entry_points
 
 
 def main() -> None:
