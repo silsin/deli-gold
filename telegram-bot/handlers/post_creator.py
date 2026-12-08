@@ -507,20 +507,14 @@ async def _post_to_website(
 
 
 def _build_slug(name: str, code: str) -> str:
-    """Build a URL-safe slug from product name and code."""
+    """Build a URL-safe slug. Uses product code as base since names are Persian."""
     import time
-    # Transliterate Farsi/Arabic characters to basic ASCII via unicode normalization
-    # then fall back to timestamp-based unique slug
-    base = re.sub(r"[^\w\s-]", "", name, flags=re.UNICODE).strip()
-    base = re.sub(r"[\s_]+", "-", base)
-    # If base ended up empty (all Persian chars stripped), use timestamp
-    if not base or not re.search(r"[a-zA-Z0-9]", base):
-        base = f"product-{int(time.time())}"
+    ts = str(int(time.time()))[-6:]  # last 6 digits of timestamp for uniqueness
     if code:
         clean_code = re.sub(r"[^\w]", "", code)
         if clean_code:
-            base = f"{base}-{clean_code}"
-    return base.lower()[:80]
+            return f"product-{clean_code}-{ts}".lower()
+    return f"product-{ts}"
 
 
 async def _show_edit_menu(
