@@ -1,1 +1,10 @@
 /dist
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Secrets & local config
+.env
+*.db
