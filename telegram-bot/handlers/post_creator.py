@@ -392,8 +392,9 @@ async def _cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 async def cancel_command(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
+    from bot import MAIN_KEYBOARD
     context.user_data.clear()
-    await update.message.reply_text("❌ عملیات لغو شد.")
+    await update.message.reply_text("❌ عملیات لغو شد.", reply_markup=MAIN_KEYBOARD)
     return ConversationHandler.END
 
 
