@@ -64,6 +64,9 @@ FIELD_LABELS = {f[0]: f[1] for f in FIELDS}
 
 # Callback data prefixes
 CB_CONFIRM = "post:confirm"
+CB_CONFIRM_BOTH = "post:confirm:both"
+CB_CONFIRM_CHANNEL = "post:confirm:channel"
+CB_CONFIRM_WEBSITE = "post:confirm:website"
 CB_EDIT = "post:edit"
 CB_CANCEL = "post:cancel"
 CB_EDIT_FIELD_PREFIX = "post:editfield:"
@@ -110,10 +113,10 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
 
     keyboard = InlineKeyboardMarkup(
         [
-            [
-                InlineKeyboardButton("✅ تایید و ارسال", callback_data=CB_CONFIRM),
-                InlineKeyboardButton("✏️ ویرایش", callback_data=CB_EDIT),
-            ],
+            [InlineKeyboardButton("✅ کانال و سایت", callback_data=CB_CONFIRM_BOTH),
+             InlineKeyboardButton("📢 فقط کانال", callback_data=CB_CONFIRM_CHANNEL)],
+            [InlineKeyboardButton("🌐 فقط سایت", callback_data=CB_CONFIRM_WEBSITE),
+             InlineKeyboardButton("✏️ ویرایش", callback_data=CB_EDIT)],
             [InlineKeyboardButton("❌ لغو", callback_data=CB_CANCEL)],
             [InlineKeyboardButton("استعلام قیمت لحظه‌ای 💰", callback_data="preview_price")],
             [InlineKeyboardButton("محصولات دیگر 🛍", url=await get_setting("products_url") or "https://maarble.ir")],
@@ -230,6 +233,23 @@ async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     data_str = query.data
 
     if data_str == CB_CONFIRM:
+        context.user_data["send_channel"] = True
+        context.user_data["send_website"] = True
+        return await _confirm_and_publish(update, context)
+
+    if data_str == CB_CONFIRM_BOTH:
+        context.user_data["send_channel"] = True
+        context.user_data["send_website"] = True
+        return await _confirm_and_publish(update, context)
+
+    if data_str == CB_CONFIRM_CHANNEL:
+        context.user_data["send_channel"] = True
+        context.user_data["send_website"] = False
+        return await _confirm_and_publish(update, context)
+
+    if data_str == CB_CONFIRM_WEBSITE:
+        context.user_data["send_channel"] = False
+        context.user_data["send_website"] = True
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_EDIT:
@@ -303,38 +323,40 @@ async def _confirm_and_publish(
     file_id = data.get("media_file_id")
 
     channel_ok = False
-    try:
-        if media_type == "photo":
-            await bot.send_photo(
-                chat_id=channel_id,
-                photo=file_id,
-                caption=text,
-                reply_markup=post_keyboard,
-            )
-        elif media_type == "video":
-            await bot.send_video(
-                chat_id=channel_id,
-                video=file_id,
-                caption=text,
-                reply_markup=post_keyboard,
-            )
-        else:
-            await bot.send_message(
-                chat_id=channel_id,
-                text=text,
-                reply_markup=post_keyboard,
-            )
-        channel_ok = True
-        await query.message.reply_text("✅ پست با موفقیت در کانال منتشر شد!")
-    except Exception as exc:
-        logger.exception("Failed to publish post")
-        await query.message.reply_text(f"❌ خطا در ارسال به کانال:\n{exc}")
+    send_channel = data.get("send_channel", True)
+    send_website = data.get("send_website", False)
+
+    if send_channel:
+        try:
+            if media_type == "photo":
+                await bot.send_photo(
+                    chat_id=channel_id,
+                    photo=file_id,
+                    caption=text,
+                    reply_markup=post_keyboard,
+                )
+            elif media_type == "video":
+                await bot.send_video(
+                    chat_id=channel_id,
+                    video=file_id,
+                    caption=text,
+                    reply_markup=post_keyboard,
+                )
+            else:
+                await bot.send_message(
+                    chat_id=channel_id,
+                    text=text,
+                    reply_markup=post_keyboard,
+                )
+            channel_ok = True
+            await query.message.reply_text("✅ پست با موفقیت در کانال منتشر شد!")
+        except Exception as exc:
+            logger.exception("Failed to publish post")
+            await query.message.reply_text(f"❌ خطا در ارسال به کانال:\n{exc}")
 
     # ── Optional website posting ──────────────────────────────────────────
-    if channel_ok:
-        website_post_enabled = await get_setting("website_post_enabled") or "0"
-        if website_post_enabled == "1":
-            return await _ask_category(update, context)
+    if send_website:
+        return await _ask_category(update, context)
 
     context.user_data.clear()
     return ConversationHandler.END
@@ -700,6 +722,9 @@ def build_post_creator_handler() -> ConversationHandler:
             ],
             PREVIEW: [
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM}$"),
+                CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_BOTH}$"),
+                CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_CHANNEL}$"),
+                CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_WEBSITE}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_EDIT}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CANCEL}$"),
                 CallbackQueryHandler(preview_callback, pattern=r"^preview_price$"),
