@@ -635,6 +635,7 @@ async def price_query_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
+    logger.info("price_query_callback triggered: data=%s from_user=%s", query.data, query.from_user)
 
     id_str = query.data[len(CB_PRICE_QUERY_PREFIX):]
     try:
