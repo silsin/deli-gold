@@ -635,7 +635,6 @@ async def price_query_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
-    await query.answer()
 
     id_str = query.data[len(CB_PRICE_QUERY_PREFIX):]
     try:
@@ -657,33 +656,21 @@ async def price_query_callback(
     try:
         price_per_gram = await get_active_price()
     except ValueError as exc:
-        await context.bot.send_message(
-            chat_id=query.from_user.id,
-            text=f"⚠️ {exc}",
-        )
+        await query.answer(f"⚠️ {exc}", show_alert=True)
         return
 
     from templates.message_template import format_price
     final_price = int(weight * price_per_gram * (1 + fee / 100))
 
-    text = (
-        f"💰 استعلام قیمت لحظه‌ای\n\n"
+    await query.answer(
         f"✨ {product_name}\n"
         f"🔸 وزن: {weight} گرم\n"
         f"🔸 اجرت: {fee}٪\n"
-        f"🔸 فی لحظه‌ای: {format_price(price_per_gram)} تومان\n"
-        f"🔅 قیمت نهایی: {format_price(final_price)} تومان\n\n"
-        f"🔑 کد محصول: {product_code}"
+        f"🔸 فی: {format_price(price_per_gram)} تومان\n"
+        f"🔅 قیمت نهایی: {format_price(final_price)} تومان\n"
+        f"🔑 کد: {product_code}",
+        show_alert=True,
     )
-
-    try:
-        await context.bot.send_message(chat_id=query.from_user.id, text=text)
-        await query.answer("قیمت لحظه‌ای برای شما ارسال شد ✅")
-    except Exception:
-        # User may not have started the bot — show as alert instead
-        await query.answer(
-            f"قیمت نهایی: {format_price(final_price)} تومان", show_alert=True
-        )
 
 
 # ---------------------------------------------------------------------------
