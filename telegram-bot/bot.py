@@ -92,7 +92,7 @@ def main() -> None:
     )
 
     logger.info("Deligold bot starting…")
-    application.run_polling(allowed_updates=["message", "callback_query"])
+    application.run_polling(allowed_updates=["message", "callback_query", "channel_post"])
 
 
 if __name__ == "__main__":
