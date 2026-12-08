@@ -42,6 +42,9 @@ async def init_db() -> None:
             "shipping_note": "ارسال رایگان برای خرید بالای ۲۵ گرم",
             "instagram": "instagram.com/maarble.ir",
             "website": "maarble.ir",
+            "website_post_enabled": "0",
+            "website_url": "",
+            "website_api_key": "",
         }
         for key, value in defaults.items():
             await db.execute(

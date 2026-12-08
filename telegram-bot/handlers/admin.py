@@ -35,7 +35,9 @@ logger = logging.getLogger(__name__)
     AWAIT_SHIPPING,
     AWAIT_INSTAGRAM,
     AWAIT_WEBSITE,
-) = range(11)
+    AWAIT_WEBSITE_URL,
+    AWAIT_WEBSITE_API_KEY,
+) = range(13)
 
 # Callback data
 CB_SOURCE_DELIGOLD = "settings:source:deligold"
@@ -52,6 +54,9 @@ CB_CHANGE_INSTAGRAM = "settings:change:instagram"
 CB_CHANGE_WEBSITE = "settings:change:website"
 CB_SETTINGS_BACK = "settings:back"
 CB_SETTINGS_CLOSE = "settings:close"
+CB_TOGGLE_WEBSITE_POST = "settings:toggle:website_post"
+CB_CHANGE_WEBSITE_URL = "settings:change:website_url"
+CB_CHANGE_WEBSITE_API_KEY = "settings:change:website_api_key"
 
 
 def _admin_check(update: Update) -> bool:
@@ -72,10 +77,21 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
     shipping = await get_setting("shipping_note") or "تنظیم نشده"
     instagram = await get_setting("instagram") or "تنظیم نشده"
     website = await get_setting("website") or "تنظیم نشده"
+    website_post_enabled = await get_setting("website_post_enabled") or "0"
+    website_url = await get_setting("website_url") or "تنظیم نشده"
+    website_api_key = await get_setting("website_api_key") or "تنظیم نشده"
 
     source_label = "دلیگلد 🟢" if source == "deligold" else "اکباری 🟢"
     other_source_label = "اکباری" if source == "deligold" else "دلیگلد"
     toggle_cb = CB_SOURCE_AKBARI if source == "deligold" else CB_SOURCE_DELIGOLD
+
+    website_post_label = "فعال ✅" if website_post_enabled == "1" else "غیرفعال ❌"
+    website_toggle_label = (
+        "🌐 ارسال به سایت: فعال" if website_post_enabled == "1"
+        else "🌐 ارسال به سایت: غیرفعال"
+    )
+    # Mask API key for display
+    masked_key = (website_api_key[:4] + "***") if len(website_api_key) > 4 else website_api_key
 
     text = (
         "⚙️ <b>تنظیمات ربات دلیگلد</b>\n\n"
@@ -90,7 +106,11 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
         f"🔸 آدرس: {address}\n"
         f"🔸 ارسال: {shipping}\n"
         f"🔸 اینستاگرام: {instagram}\n"
-        f"🔸 وبسایت: {website}"
+        f"🔸 وبسایت: {website}\n\n"
+        "<b>ارسال به سایت:</b>\n"
+        f"🔸 وضعیت: {website_post_label}\n"
+        f"🔸 آدرس سایت: {website_url}\n"
+        f"🔸 کلید API: {masked_key}"
     )
 
     keyboard = InlineKeyboardMarkup(
@@ -110,6 +130,9 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
                 InlineKeyboardButton("📸 اینستاگرام", callback_data=CB_CHANGE_INSTAGRAM),
                 InlineKeyboardButton("🌐 وبسایت", callback_data=CB_CHANGE_WEBSITE),
             ],
+            [InlineKeyboardButton(website_toggle_label, callback_data=CB_TOGGLE_WEBSITE_POST)],
+            [InlineKeyboardButton("🔗 آدرس سایت", callback_data=CB_CHANGE_WEBSITE_URL)],
+            [InlineKeyboardButton("🔑 کلید API سایت", callback_data=CB_CHANGE_WEBSITE_API_KEY)],
             [InlineKeyboardButton("❌ بستن", callback_data=CB_SETTINGS_CLOSE)],
         ]
     )
@@ -200,6 +223,24 @@ async def settings_callback(
     if cb == CB_CHANGE_WEBSITE:
         await query.edit_message_text("🌐 آدرس وبسایت را وارد کنید:")
         return AWAIT_WEBSITE
+
+    if cb == CB_TOGGLE_WEBSITE_POST:
+        current = await get_setting("website_post_enabled") or "0"
+        new_val = "0" if current == "1" else "1"
+        await set_setting("website_post_enabled", new_val)
+        text, keyboard = await _build_settings_text_and_keyboard()
+        await query.edit_message_text(text, reply_markup=keyboard, parse_mode="HTML")
+        return SETTINGS_MENU
+
+    if cb == CB_CHANGE_WEBSITE_URL:
+        await query.edit_message_text(
+            "🔗 آدرس کامل سایت را وارد کنید (مثال: https://deligold.ir):"
+        )
+        return AWAIT_WEBSITE_URL
+
+    if cb == CB_CHANGE_WEBSITE_API_KEY:
+        await query.edit_message_text("🔑 کلید API سایت را وارد کنید:")
+        return AWAIT_WEBSITE_API_KEY
 
     if cb == CB_SETTINGS_CLOSE:
         await query.edit_message_text("✅ تنظیمات بسته شد.")
@@ -295,6 +336,14 @@ async def receive_website(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     return await _simple_setting(update, "website", "وبسایت")
 
 
+async def receive_website_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    return await _simple_setting(update, "website_url", "آدرس سایت")
+
+
+async def receive_website_api_key(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    return await _simple_setting(update, "website_api_key", "کلید API سایت")
+
+
 async def cancel_settings(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
@@ -345,6 +394,12 @@ def build_settings_handler() -> ConversationHandler:
             ],
             AWAIT_WEBSITE: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_website)
+            ],
+            AWAIT_WEBSITE_URL: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_website_url)
+            ],
+            AWAIT_WEBSITE_API_KEY: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_website_api_key)
             ],
         },
         fallbacks=[CommandHandler("cancel", cancel_settings)],

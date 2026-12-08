@@ -12,10 +12,20 @@ const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50MB
 const IMAGE_TYPES    = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const VIDEO_TYPES    = ["video/mp4", "video/webm", "video/ogg", "video/quicktime"];
 
+function isBotKeyValid(req: NextRequest): boolean {
+  const botApiKey = process.env.BOT_API_KEY;
+  if (!botApiKey) return false;
+  const provided = req.headers.get("x-bot-key");
+  return provided === botApiKey;
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const auth = requireAdmin(req);
-    if ("error" in auth) return error(auth.error, auth.status);
+    // Allow either an admin JWT or a valid X-Bot-Key header
+    if (!isBotKeyValid(req)) {
+      const auth = requireAdmin(req);
+      if ("error" in auth) return error(auth.error, auth.status);
+    }
 
     const formData = await req.formData();
     const file = formData.get("file") as File | null;

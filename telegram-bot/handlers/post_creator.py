@@ -4,9 +4,12 @@ ConversationHandler for step-by-step post creation.
 States:
   ASK_NAME → ASK_WEIGHT → ASK_SIZE → ASK_FEE → ASK_CODE → ASK_MEDIA
   → PREVIEW → (EDIT_FIELD → EDIT_VALUE → PREVIEW) | CONFIRM | CANCEL
+  → SELECT_CATEGORY  (optional, only when website_post_enabled == "1")
 """
 
 import logging
+import re
+import unicodedata
 
 from telegram import (
     InlineKeyboardButton,
@@ -43,7 +46,8 @@ logger = logging.getLogger(__name__)
     PREVIEW,
     EDIT_FIELD,
     EDIT_VALUE,
-) = range(9)
+    SELECT_CATEGORY,
+) = range(10)
 
 # Field metadata used for the edit menu
 FIELDS = [
@@ -65,6 +69,8 @@ CB_CANCEL = "post:cancel"
 CB_EDIT_FIELD_PREFIX = "post:editfield:"
 CB_PRICE_QUERY_PREFIX = "pq:"        # used on published posts
 CB_PRODUCTS_BTN = "products_link"    # handled in bot.py
+CB_CATEGORY_PREFIX = "post:cat:"     # category selection after channel send
+CB_SKIP_CATEGORY = "skip_category"
 
 
 # ---------------------------------------------------------------------------
@@ -296,6 +302,7 @@ async def _confirm_and_publish(
     media_type = data.get("media_type")
     file_id = data.get("media_file_id")
 
+    channel_ok = False
     try:
         if media_type == "photo":
             await bot.send_photo(
@@ -317,14 +324,180 @@ async def _confirm_and_publish(
                 text=text,
                 reply_markup=post_keyboard,
             )
-
+        channel_ok = True
         await query.message.reply_text("✅ پست با موفقیت در کانال منتشر شد!")
     except Exception as exc:
         logger.exception("Failed to publish post")
         await query.message.reply_text(f"❌ خطا در ارسال به کانال:\n{exc}")
 
+    # ── Optional website posting ──────────────────────────────────────────
+    if channel_ok:
+        website_post_enabled = await get_setting("website_post_enabled") or "0"
+        if website_post_enabled == "1":
+            return await _ask_category(update, context)
+
     context.user_data.clear()
     return ConversationHandler.END
+
+
+async def _ask_category(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Fetch categories from the website and present an inline keyboard."""
+    website_url = await get_setting("website_url") or ""
+    api_key = await get_setting("website_api_key") or ""
+
+    if not website_url:
+        await update.callback_query.message.reply_text(
+            "⚠️ آدرس سایت تنظیم نشده — ارسال به سایت انجام نشد."
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    from handlers.website_publisher import fetch_categories
+    try:
+        cats = await fetch_categories(website_url, api_key)
+    except Exception as exc:
+        logger.error("Failed to fetch categories: %s", exc)
+        await update.callback_query.message.reply_text(
+            f"⚠️ خطا در دریافت دسته‌بندی‌ها از سایت: {exc}\nارسال به سایت انجام نشد."
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    if not cats:
+        await update.callback_query.message.reply_text(
+            "⚠️ هیچ دسته‌بندی در سایت یافت نشد. ارسال به سایت انجام نشد."
+        )
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    # Build keyboard — one button per category, plus a skip button
+    buttons = [
+        [InlineKeyboardButton(cat["name"], callback_data=f"{CB_CATEGORY_PREFIX}{cat['id']}")]
+        for cat in cats
+    ]
+    buttons.append([InlineKeyboardButton("⏭ رد کردن", callback_data=CB_SKIP_CATEGORY)])
+
+    await update.callback_query.message.reply_text(
+        "🌐 دسته‌بندی محصول در سایت را انتخاب کنید:",
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
+    return SELECT_CATEGORY
+
+
+async def category_callback(
+    update: Update, context: ContextTypes.DEFAULT_TYPE
+) -> int:
+    """Handle category selection (or skip) and post the product to the website."""
+    query = update.callback_query
+    await query.answer()
+
+    data = context.user_data
+    cb = query.data
+
+    website_url = await get_setting("website_url") or ""
+    api_key = await get_setting("website_api_key") or ""
+
+    if cb == CB_SKIP_CATEGORY:
+        category_id = ""
+    elif cb.startswith(CB_CATEGORY_PREFIX):
+        category_id = cb[len(CB_CATEGORY_PREFIX):]
+    else:
+        context.user_data.clear()
+        return ConversationHandler.END
+
+    await _post_to_website(update, context, category_id, website_url, api_key)
+    context.user_data.clear()
+    return ConversationHandler.END
+
+
+async def _post_to_website(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    category_id: str,
+    website_url: str,
+    api_key: str,
+) -> None:
+    """Download media, upload to website, create product. Errors are non-fatal."""
+    from handlers.website_publisher import upload_media, create_product
+
+    data = context.user_data
+    query = update.callback_query
+
+    try:
+        # 1. Download media from Telegram
+        file_id = data.get("media_file_id")
+        media_type = data.get("media_type", "photo")
+        uploaded_url: str = ""
+
+        if file_id:
+            tg_file = await context.bot.get_file(file_id)
+            file_bytes = bytes(await tg_file.download_as_bytearray())
+            ext = "mp4" if media_type == "video" else "jpg"
+            filename = f"product_{data.get('product_code', 'item')}.{ext}"
+            uploaded_url = await upload_media(website_url, api_key, file_bytes, filename)
+
+        # 2. Build slug from product name + code
+        slug = _build_slug(data.get("product_name", "product"), data.get("product_code", ""))
+
+        # 3. Calculate price
+        price_per_gram = data.get("price_per_gram", 0)
+        weight = float(data.get("weight", 0))
+        fee = float(data.get("fee", 0))
+        base_price = weight * price_per_gram  # fee applied at render time via ajrat_percent
+
+        # 4. Build specs
+        specs = []
+        if data.get("size"):
+            specs.append({"label": "سایز", "value": str(data["size"])})
+        if data.get("product_code"):
+            specs.append({"label": "کد محصول", "value": str(data["product_code"])})
+
+        # 5. Build payload
+        payload: dict = {
+            "name": data.get("product_name", ""),
+            "slug": slug,
+            "weight": weight,
+            "karat": 18,
+            "ajrat_percent": fee,
+            "price": base_price,
+            "category_id": category_id,
+            "images": [uploaded_url] if uploaded_url and media_type == "photo" else [],
+            "videos": [uploaded_url] if uploaded_url and media_type == "video" else [],
+            "specs": specs,
+            "published": 1,
+        }
+
+        # 6. Create product on website
+        result = await create_product(website_url, api_key, payload)
+        product_slug = result.get("slug", "")
+        await query.message.reply_text(
+            f"✅ محصول در سایت ثبت شد: {website_url.rstrip('/')}/products/{product_slug}"
+        )
+
+    except Exception as exc:
+        logger.error("Website post failed: %s", exc)
+        await query.message.reply_text(
+            f"⚠️ خطا در ارسال به سایت: {exc}"
+        )
+
+
+def _build_slug(name: str, code: str) -> str:
+    """Build a URL-safe slug from product name and code."""
+    import time
+    # Transliterate Farsi/Arabic characters to basic ASCII via unicode normalization
+    # then fall back to timestamp-based unique slug
+    base = re.sub(r"[^\w\s-]", "", name, flags=re.UNICODE).strip()
+    base = re.sub(r"[\s_]+", "-", base)
+    # If base ended up empty (all Persian chars stripped), use timestamp
+    if not base or not re.search(r"[a-zA-Z0-9]", base):
+        base = f"product-{int(time.time())}"
+    if code:
+        clean_code = re.sub(r"[^\w]", "", code)
+        if clean_code:
+            base = f"{base}-{clean_code}"
+    return base.lower()[:80]
 
 
 async def _show_edit_menu(
@@ -540,6 +713,12 @@ def build_post_creator_handler() -> ConversationHandler:
             EDIT_VALUE: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, edit_value_text),
                 MessageHandler(filters.PHOTO | filters.VIDEO, edit_value_media),
+            ],
+            SELECT_CATEGORY: [
+                CallbackQueryHandler(
+                    category_callback,
+                    pattern=rf"^({CB_CATEGORY_PREFIX}|{CB_SKIP_CATEGORY})",
+                ),
             ],
         },
         fallbacks=[CommandHandler("cancel", cancel_command)],
