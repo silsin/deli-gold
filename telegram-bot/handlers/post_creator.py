@@ -112,9 +112,25 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         ]
     )
 
-    await update.effective_message.reply_text(
-        f"📋 پیش‌نمایش پست:\n\n{text}", reply_markup=keyboard
-    )
+    media_type = data.get("media_type")
+    file_id = data.get("media_file_id")
+
+    if media_type == "photo" and file_id:
+        await update.effective_message.reply_photo(
+            photo=file_id,
+            caption=f"📋 پیش‌نمایش پست:\n\n{text}",
+            reply_markup=keyboard,
+        )
+    elif media_type == "video" and file_id:
+        await update.effective_message.reply_video(
+            video=file_id,
+            caption=f"📋 پیش‌نمایش پست:\n\n{text}",
+            reply_markup=keyboard,
+        )
+    else:
+        await update.effective_message.reply_text(
+            f"📋 پیش‌نمایش پست:\n\n{text}", reply_markup=keyboard
+        )
     return PREVIEW
 
 
@@ -282,10 +298,10 @@ async def _confirm_and_publish(
                 reply_markup=post_keyboard,
             )
 
-        await query.edit_message_text("✅ پست با موفقیت در کانال منتشر شد!")
+        await query.message.reply_text("✅ پست با موفقیت در کانال منتشر شد!")
     except Exception as exc:
         logger.exception("Failed to publish post")
-        await query.edit_message_text(f"❌ خطا در ارسال به کانال:\n{exc}")
+        await query.message.reply_text(f"❌ خطا در ارسال به کانال:\n{exc}")
 
     context.user_data.clear()
     return ConversationHandler.END
@@ -304,10 +320,12 @@ async def _show_edit_menu(
         ]
         for i, key in enumerate(FIELD_KEYS)
     ]
-    await query.edit_message_text(
+    # edit_message_text fails on photo/video messages — send a new message instead
+    await query.message.reply_text(
         "✏️ کدام فیلد را می‌خواهید ویرایش کنید؟",
         reply_markup=InlineKeyboardMarkup(buttons),
     )
+    await query.answer()
     return EDIT_FIELD
 
 
@@ -385,7 +403,8 @@ async def edit_value_media(
 async def _cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     context.user_data.clear()
-    await query.edit_message_text("❌ ایجاد پست لغو شد.")
+    await query.message.reply_text("❌ ایجاد پست لغو شد.")
+    await query.answer()
     return ConversationHandler.END
 
 
