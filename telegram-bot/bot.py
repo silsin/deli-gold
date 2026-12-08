@@ -69,11 +69,12 @@ def main() -> None:
         .build()
     )
 
-    # Price query callback — must be in group -1 to take priority over conversation handlers
+    # Price query callback — group -1 runs first
     application.add_handler(
         CallbackQueryHandler(
             price_query_callback,
             pattern=f"^{CB_PRICE_QUERY_PREFIX}",
+            block=True,
         ),
         group=-1,
     )

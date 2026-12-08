@@ -732,6 +732,8 @@ def build_post_creator_handler() -> ConversationHandler:
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_EDIT}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CANCEL}$"),
                 CallbackQueryHandler(preview_callback, pattern=r"^preview_price$"),
+                # Explicitly ignore price-query callbacks so they fall to the standalone handler
+                CallbackQueryHandler(lambda u, c: None, pattern=f"^{CB_PRICE_QUERY_PREFIX}"),
             ],
             EDIT_FIELD: [
                 CallbackQueryHandler(
