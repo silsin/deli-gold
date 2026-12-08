@@ -662,15 +662,36 @@ async def price_query_callback(
     from templates.message_template import format_price
     final_price = int(weight * price_per_gram * (1 + fee / 100))
 
-    await query.answer(
+    text = (
+        f"💰 استعلام قیمت لحظه‌ای\n\n"
         f"✨ {product_name}\n"
         f"🔸 وزن: {weight} گرم\n"
         f"🔸 اجرت: {fee}٪\n"
-        f"🔸 فی: {format_price(price_per_gram)} تومان\n"
+        f"🔸 فی لحظه‌ای: {format_price(price_per_gram)} تومان\n"
         f"🔅 قیمت نهایی: {format_price(final_price)} تومان\n"
-        f"🔑 کد: {product_code}",
-        show_alert=True,
+        f"🔑 کد محصول: {product_code}"
     )
+
+    # Try private message first; fall back to alert if user hasn't started the bot
+    user_id = query.from_user.id if query.from_user else None
+    sent = False
+    if user_id:
+        try:
+            await context.bot.send_message(chat_id=user_id, text=text)
+            sent = True
+        except Exception:
+            pass
+
+    if sent:
+        await query.answer("قیمت لحظه‌ای در پیام خصوصی ارسال شد ✅")
+    else:
+        # User hasn't started the bot — send bot link so they can start it
+        bot_info = await context.bot.get_me()
+        await query.answer(
+            f"برای دریافت قیمت، ابتدا ربات را استارت کنید:\n"
+            f"@{bot_info.username}",
+            show_alert=True,
+        )
 
 
 # ---------------------------------------------------------------------------
