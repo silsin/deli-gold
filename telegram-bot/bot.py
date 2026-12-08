@@ -38,7 +38,6 @@ MAIN_KEYBOARD = ReplyKeyboardMarkup(
         [KeyboardButton("📝 پست جدید"), KeyboardButton("⚙️ تنظیمات")],
     ],
     resize_keyboard=True,
-    persistent=True,
 )
 
 
