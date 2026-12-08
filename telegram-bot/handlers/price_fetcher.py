@@ -12,7 +12,7 @@ caches upstream prices for 30 s, so we just call it directly.
 import aiohttp
 from database.db import get_setting
 
-BOARD_URL = "http://localhost:3000/market/board"
+BOARD_URL = "http://localhost:7456/market/board"
 
 
 async def fetch_deligold_price() -> int:
