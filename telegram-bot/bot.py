@@ -69,18 +69,19 @@ def main() -> None:
         .build()
     )
 
-    # Conversation handlers (must be registered before standalone CallbackQueryHandlers)
-    application.add_handler(CommandHandler("start", start_command))
-    application.add_handler(build_post_creator_handler())
-    application.add_handler(build_settings_handler())
-
-    # Standalone callback: price query from published channel posts
+    # Price query callback — must be in group -1 to take priority over conversation handlers
     application.add_handler(
         CallbackQueryHandler(
             price_query_callback,
             pattern=f"^{CB_PRICE_QUERY_PREFIX}",
-        )
+        ),
+        group=-1,
     )
+
+    # Conversation handlers
+    application.add_handler(CommandHandler("start", start_command))
+    application.add_handler(build_post_creator_handler())
+    application.add_handler(build_settings_handler())
 
     # Keyboard button router — lower priority than conversation handlers
     application.add_handler(
