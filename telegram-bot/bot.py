@@ -8,7 +8,8 @@ Usage:
 import asyncio
 import logging
 
-from telegram.ext import Application, CallbackQueryHandler
+from telegram import Update
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
 import config
 from database.db import init_db
@@ -32,6 +33,14 @@ async def post_init(application: Application) -> None:
     logger.info("Database initialised.")
 
 
+async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "سلام! 👋\n\n"
+        "برای ایجاد پست جدید دستور /newpost را ارسال کنید.\n"
+        "برای تنظیمات دستور /settings را ارسال کنید."
+    )
+
+
 def main() -> None:
     if not config.BOT_TOKEN:
         raise RuntimeError(
@@ -46,6 +55,7 @@ def main() -> None:
     )
 
     # Conversation handlers (must be registered before standalone CallbackQueryHandlers)
+    application.add_handler(CommandHandler("start", start_command))
     application.add_handler(build_post_creator_handler())
     application.add_handler(build_settings_handler())
 
