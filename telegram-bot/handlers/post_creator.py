@@ -41,18 +41,25 @@ logger = logging.getLogger(__name__)
     ASK_WEIGHT,
     ASK_SIZE,
     ASK_FEE,
+    ASK_PROFIT,
     ASK_CODE,
     ASK_MEDIA,
     PREVIEW,
     EDIT_FIELD,
     EDIT_VALUE,
     SELECT_CATEGORY,
-) = range(10)
+) = range(11)
 
 # Field metadata used for the edit menu
 FIELDS = [
     ("product_name", "نام محصول"),
     ("weight", "وزن"),
+    ("size", "سایز"),
+    ("fee", "اجرت (درصد)"),
+    ("profit", "درصد سود"),
+    ("product_code", "کد محصول"),
+    ("media", "عکس / ویدیو"),
+]
     ("size", "سایز"),
     ("fee", "اجرت (درصد)"),
     ("product_code", "کد محصول"),
@@ -107,6 +114,7 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
         weight=float(data["weight"]),
         size=data["size"],
         fee=float(data["fee"]),
+        profit=float(data.get("profit", 0)),
         price_per_gram=price_per_gram,
         product_code=data["product_code"],
     )
@@ -183,7 +191,6 @@ async def ask_fee(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
 
 async def ask_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     fee_text = update.message.text.strip().replace(",", ".")
-    # Normalise Persian decimal separator
     fee_text = fee_text.replace("٫", ".").replace("،", "")
     try:
         float(fee_text)
@@ -191,6 +198,18 @@ async def ask_code(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
         await update.message.reply_text("❌ اجرت باید یک عدد باشد. مجدداً وارد کنید:")
         return ASK_FEE
     context.user_data["fee"] = fee_text
+    await update.message.reply_text("📈 درصد سود را وارد کنید (مثال: ۳):")
+    return ASK_PROFIT
+
+
+async def ask_code_after_profit(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    profit_text = update.message.text.strip().replace(",", ".").replace("٫", ".")
+    try:
+        float(profit_text)
+    except ValueError:
+        await update.message.reply_text("❌ درصد سود باید یک عدد باشد. مجدداً وارد کنید:")
+        return ASK_PROFIT
+    context.user_data["profit"] = profit_text
     await update.message.reply_text("🔑 کد محصول را وارد کنید:")
     return ASK_CODE
 
@@ -199,7 +218,6 @@ async def ask_media(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     context.user_data["product_code"] = update.message.text.strip()
     await update.message.reply_text("🖼 عکس یا ویدیو محصول را ارسال کنید:")
     return ASK_MEDIA
-
 
 async def receive_media(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     msg = update.message
@@ -308,6 +326,7 @@ async def _confirm_and_publish(
         weight=float(data["weight"]),
         size=data["size"],
         fee=float(data["fee"]),
+        profit=float(data.get("profit", 0)),
         price_per_gram=data.get("price_per_gram", 0),
         product_code=data["product_code"],
     )
@@ -578,6 +597,14 @@ async def edit_value_text(
             await update.message.reply_text("❌ اجرت باید عدد باشد. مجدداً وارد کنید:")
             return EDIT_VALUE
 
+    if field == "profit":
+        new_value = new_value.replace(",", ".").replace("٫", ".")
+        try:
+            float(new_value)
+        except ValueError:
+            await update.message.reply_text("❌ درصد سود باید عدد باشد. مجدداً وارد کنید:")
+            return EDIT_VALUE
+
     context.user_data[field] = new_value
     context.user_data.pop("editing_field", None)
     return await _send_preview(update, context)
@@ -730,6 +757,9 @@ def build_post_creator_handler() -> ConversationHandler:
             ],
             ASK_FEE: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, ask_code)
+            ],
+            ASK_PROFIT: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, ask_code_after_profit)
             ],
             ASK_CODE: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, ask_media)

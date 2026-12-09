@@ -55,6 +55,7 @@ async def init_db() -> None:
             "show_instagram": "1",
             "show_website": "1",
             "show_size": "1",
+            "show_profit": "1",
         }
         for key, value in defaults.items():
             await db.execute(

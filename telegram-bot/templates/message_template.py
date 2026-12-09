@@ -53,6 +53,7 @@ async def format_post(
     weight: float,
     size: str,
     fee: float,
+    profit: float,
     price_per_gram: int,
     product_code: str,
 ) -> str:
@@ -71,6 +72,12 @@ async def format_post(
 
     lines += [
         f"🔸بدون اجرت فقط با {fee}٪ درصد",
+    ]
+
+    if await _on("show_profit") and profit > 0:
+        lines.append(f"🔸 درصد سود: {profit}٪")
+
+    lines += [
         f"🔸 فی: {format_price(price_per_gram)} تومان",
         f"🔅 قیمت نهایی: {format_price(final_price)} تومان",
         "",

@@ -70,6 +70,7 @@ SECTION_TOGGLES = [
     ("show_instagram", "اینستاگرام"),
     ("show_website",   "وبسایت"),
     ("show_size",      "سایز"),
+    ("show_profit",    "درصد سود"),
 ]
 
 
