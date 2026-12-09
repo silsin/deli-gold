@@ -23,11 +23,17 @@ async def init_db() -> None:
                 id           INTEGER PRIMARY KEY AUTOINCREMENT,
                 weight       REAL    NOT NULL,
                 fee          REAL    NOT NULL,
+                profit       REAL    NOT NULL DEFAULT 0,
                 product_name TEXT    NOT NULL,
                 product_code TEXT    NOT NULL
             )
             """
         )
+        # Add profit column if it doesn't exist (migration for existing DBs)
+        try:
+            await db.execute("ALTER TABLE pending_posts ADD COLUMN profit REAL NOT NULL DEFAULT 0")
+        except Exception:
+            pass
         await db.commit()
 
         defaults = {
@@ -87,14 +93,14 @@ async def set_setting(key: str, value: str) -> None:
 
 
 async def save_pending_post(
-    weight: float, fee: float, product_name: str, product_code: str
+    weight: float, fee: float, profit: float, product_name: str, product_code: str
 ) -> int:
     """Insert a pending post and return its auto-increment ID."""
     async with aiosqlite.connect(DB_PATH) as db:
         cursor = await db.execute(
-            "INSERT INTO pending_posts (weight, fee, product_name, product_code) "
-            "VALUES (?, ?, ?, ?)",
-            (weight, fee, product_name, product_code),
+            "INSERT INTO pending_posts (weight, fee, profit, product_name, product_code) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (weight, fee, profit, product_name, product_code),
         )
         await db.commit()
         return cursor.lastrowid
@@ -104,7 +110,7 @@ async def get_pending_post(post_id: int) -> dict | None:
     """Return the pending post row as a dict, or None if not found."""
     async with aiosqlite.connect(DB_PATH) as db:
         async with db.execute(
-            "SELECT weight, fee, product_name, product_code "
+            "SELECT weight, fee, profit, product_name, product_code "
             "FROM pending_posts WHERE id = ?",
             (post_id,),
         ) as cursor:
@@ -114,8 +120,9 @@ async def get_pending_post(post_id: int) -> dict | None:
             return {
                 "weight": row[0],
                 "fee": row[1],
-                "product_name": row[2],
-                "product_code": row[3],
+                "profit": row[2],
+                "product_name": row[3],
+                "product_code": row[4],
             }
 
 # Alias for use outside handlers

@@ -58,7 +58,7 @@ async def format_post(
     product_code: str,
 ) -> str:
     """Return the fully formatted Persian post message."""
-    final_price = int(weight * price_per_gram * (1 + fee / 100))
+    final_price = int(weight * price_per_gram * (1 + fee / 100) * (1 + profit / 100))
     footer = await get_footer()
 
     lines = [

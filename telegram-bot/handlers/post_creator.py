@@ -305,6 +305,7 @@ async def _confirm_and_publish(
     post_id = await save_pending_post(
         weight=float(data["weight"]),
         fee=float(data["fee"]),
+        profit=float(data.get("profit", 0)),
         product_name=data["product_name"],
         product_code=data["product_code"],
     )
@@ -668,6 +669,7 @@ async def price_query_callback(
 
     weight = post["weight"]
     fee = post["fee"]
+    profit = post.get("profit", 0)
     product_name = post["product_name"]
     product_code = post["product_code"]
 
@@ -678,7 +680,7 @@ async def price_query_callback(
         return
 
     from templates.message_template import format_price
-    final_price = int(weight * price_per_gram * (1 + fee / 100))
+    final_price = int(weight * price_per_gram * (1 + fee / 100) * (1 + profit / 100))
 
     text = (
         f"💰 استعلام قیمت لحظه‌ای\n\n"
