@@ -36,6 +36,7 @@ async def post_init(application: Application) -> None:
 MAIN_KEYBOARD = ReplyKeyboardMarkup(
     [
         [KeyboardButton("📝 پست جدید"), KeyboardButton("⚙️ تنظیمات")],
+        [KeyboardButton("💰 قیمت لحظه‌ای")],
     ],
     resize_keyboard=True,
 )
@@ -94,8 +95,79 @@ async def _send_price_message(update: Update, context, post_id: int) -> None:
     )
 
 
-async def keyboard_router(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    pass  # routing handled inside conversation entry_points
+async def prices_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from config import ADMIN_IDS
+    if update.effective_user.id not in ADMIN_IDS:
+        return
+
+    await update.message.reply_text("در حال دریافت قیمت‌ها...")
+
+    import aiohttp
+    from templates.message_template import format_price
+
+    async def fetch(url: str) -> dict | None:
+        try:
+            async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=False)) as s:
+                async with s.get(url, timeout=aiohttp.ClientTimeout(total=10)) as r:
+                    if r.status == 200:
+                        d = await r.json()
+                        return d.get("data") if d.get("success") else None
+        except Exception:
+            return None
+
+    # Fetch from delly-gold (akbari/estjt) and delly-api (fallback board)
+    dg = await fetch("http://localhost:4200/api/admin/gold-price")
+    board = await fetch("http://localhost:7456/market/board")
+
+    lines = ["📊 <b>قیمت‌های لحظه‌ای</b>\n"]
+
+    if dg:
+        source = dg.get("sourceTitle") or dg.get("source") or "دلی گلد"
+        rates = dg.get("rates", {})
+        changes = dg.get("changes", {})
+
+        def ch(key: str) -> str:
+            c = changes.get(key, {})
+            if not c:
+                return ""
+            arrow = "🔺" if c.get("isUp") else "🔻"
+            pct = c.get("percent", 0)
+            return f" {arrow} {pct}٪"
+
+        lines.append(f"🏪 <b>{source}</b>")
+        if rates.get("gold18k"):
+            lines.append(f"🔸 طلای ۱۸ عیار: {format_price(rates['gold18k'])} تومان{ch('gold18k')}")
+        if rates.get("gold24k"):
+            lines.append(f"🔸 طلای ۲۴ عیار: {format_price(rates['gold24k'])} تومان{ch('gold24k')}")
+        if rates.get("mazanehTehran"):
+            lines.append(f"🔸 مظنه: {format_price(rates['mazanehTehran'])} تومان{ch('mazanehTehran')}")
+        if rates.get("coinNew"):
+            lines.append(f"🔸 سکه امامی: {format_price(rates['coinNew'])} تومان{ch('coinNew')}")
+        if rates.get("coinOld"):
+            lines.append(f"🔸 سکه قدیم: {format_price(rates['coinOld'])} تومان{ch('coinOld')}")
+        if rates.get("coinHalf"):
+            lines.append(f"🔸 نیم سکه: {format_price(rates['coinHalf'])} تومان{ch('coinHalf')}")
+        if rates.get("coinQuarter"):
+            lines.append(f"🔸 ربع سکه: {format_price(rates['coinQuarter'])} تومان{ch('coinQuarter')}")
+        if dg.get("ounceDollar"):
+            lines.append(f"🔸 اونس: ${format_price(dg['ounceDollar'])}")
+        lines.append("")
+
+    if board:
+        quotes = board.get("quotes", {})
+        source = board.get("source", "delly-api")
+        stale = board.get("stale", False)
+        stale_note = " ⚠️ (fallback)" if stale else ""
+        lines.append(f"🏦 <b>delly-api{stale_note}</b>")
+        if quotes.get("GOLD18"):
+            lines.append(f"🔸 طلای ۱۸ عیار: {format_price(quotes['GOLD18']['price'])} تومان")
+        if quotes.get("COIN_NEW"):
+            lines.append(f"🔸 سکه امامی: {format_price(quotes['COIN_NEW']['price'])} تومان")
+
+    if not dg and not board:
+        lines.append("⚠️ هیچ منبع قیمتی در دسترس نیست.")
+
+    await update.message.reply_text("\n".join(lines), parse_mode="HTML")
 
 
 def main() -> None:
@@ -123,8 +195,17 @@ def main() -> None:
 
     # Conversation handlers
     application.add_handler(CommandHandler("start", start_command))
+    application.add_handler(CommandHandler("prices", prices_command))
     application.add_handler(build_post_creator_handler())
     application.add_handler(build_settings_handler())
+
+    # Price keyboard button
+    application.add_handler(
+        MessageHandler(
+            filters.TEXT & filters.Regex(r"^💰 قیمت لحظه‌ای$"),
+            prices_command,
+        )
+    )
 
     # Keyboard button router — lower priority than conversation handlers
     application.add_handler(
