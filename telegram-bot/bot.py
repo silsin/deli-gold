@@ -193,19 +193,20 @@ def main() -> None:
         group=-1,
     )
 
+    # Price keyboard button — group -1 so it runs before conversation handlers
+    application.add_handler(
+        MessageHandler(
+            filters.TEXT & filters.Regex(r"^💰 قیمت لحظه‌ای$"),
+            prices_command,
+        ),
+        group=-1,
+    )
+
     # Conversation handlers
     application.add_handler(CommandHandler("start", start_command))
     application.add_handler(CommandHandler("prices", prices_command))
     application.add_handler(build_post_creator_handler())
     application.add_handler(build_settings_handler())
-
-    # Price keyboard button
-    application.add_handler(
-        MessageHandler(
-            filters.TEXT & filters.Regex(r"^💰 قیمت لحظه‌ای$"),
-            prices_command,
-        )
-    )
 
     logger.info("Deligold bot starting…")
     application.run_polling(allowed_updates=["message", "callback_query", "channel_post"])

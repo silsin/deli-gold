@@ -740,8 +740,7 @@ def build_post_creator_handler() -> ConversationHandler:
         entry_points=[
             CommandHandler("newpost", newpost_start),
             MessageHandler(filters.TEXT & filters.Regex(r"^📝 پست جدید$"), newpost_start),
-        ],
-        states={
+        ],        states={
             ASK_NAME: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, ask_weight)
             ],
