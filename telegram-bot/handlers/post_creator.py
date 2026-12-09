@@ -263,16 +263,18 @@ async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         try:
             price_per_gram = await get_active_price()
         except ValueError as exc:
-            await query.answer(str(exc), show_alert=True)
+            await query.answer()
+            await query.message.reply_text(f"⚠️ {exc}")
             return PREVIEW
         from templates.message_template import format_price
         final_price = int(float(data["weight"]) * price_per_gram * (1 + float(data["fee"]) / 100))
-        await query.answer(
+        await query.answer()
+        await query.message.reply_text(
+            f"💰 قیمت لحظه‌ای:\n\n"
             f"✨ {data['product_name']}\n"
-            f"وزن: {data['weight']} گرم\n"
-            f"فی: {format_price(price_per_gram)} تومان\n"
-            f"قیمت نهایی: {format_price(final_price)} تومان",
-            show_alert=True,
+            f"🔸 وزن: {data['weight']} گرم\n"
+            f"🔸 فی: {format_price(price_per_gram)} تومان\n"
+            f"🔅 قیمت نهایی: {format_price(final_price)} تومان"
         )
         return PREVIEW
 
@@ -674,6 +676,26 @@ async def price_query_callback(
         f"🔑 کد محصول: {product_code}"
     )
 
+    await query.answer()
+    try:
+        await context.bot.send_message(chat_id=query.from_user.id, text=text)
+    except Exception:
+        bot_info = await context.bot.get_me()
+        await context.bot.send_message(
+            chat_id=query.from_user.id,
+            text=f"برای دریافت قیمت لحظه‌ای، ابتدا ربات را استارت کنید:\nt.me/{bot_info.username}"
+        )
+
+    text = (
+        f"💰 استعلام قیمت لحظه‌ای\n\n"
+        f"✨ {product_name}\n"
+        f"🔸 وزن: {weight} گرم\n"
+        f"🔸 اجرت: {fee}٪\n"
+        f"🔸 فی لحظه‌ای: {format_price(price_per_gram)} تومان\n"
+        f"🔅 قیمت نهایی: {format_price(final_price)} تومان\n"
+        f"🔑 کد محصول: {product_code}"
+    )
+
     # Try private message first; fall back to alert if user hasn't started the bot
     user_id = query.from_user.id if query.from_user else None
     sent = False
@@ -694,7 +716,6 @@ async def price_query_callback(
             f"@{bot_info.username}",
             show_alert=True,
         )
-
 
 # ---------------------------------------------------------------------------
 # Build and return the ConversationHandler
