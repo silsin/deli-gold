@@ -18,6 +18,7 @@ from telegram import (
     InputMediaPhoto,
     InputMediaVideo,
 )
+from telegram.constants import KeyboardButtonStyle
 from telegram.ext import (
     ContextTypes,
     ConversationHandler,
@@ -311,8 +312,8 @@ async def _confirm_and_publish(
 
     post_keyboard = InlineKeyboardMarkup(
         [
-            [InlineKeyboardButton("استعلام قیمت لحظه‌ای 💰", callback_data=cb_pq)],
-            [InlineKeyboardButton("محصولات دیگر 🛍", url=products_url)],
+            [InlineKeyboardButton("استعلام قیمت لحظه‌ای", callback_data=cb_pq, style=KeyboardButtonStyle.PRIMARY)],
+            [InlineKeyboardButton("محصولات دیگر", url=products_url, style=KeyboardButtonStyle.SUCCESS)],
         ]
     )
 
