@@ -126,22 +126,16 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
     media_type = data.get("media_type")
     file_id = data.get("media_file_id")
 
+    # Send media first (no buttons), then text with buttons
+    # This way show_alert popups work (they don't work on photo/video captions)
     if media_type == "photo" and file_id:
-        await update.effective_message.reply_photo(
-            photo=file_id,
-            caption=f"📋 پیش‌نمایش پست:\n\n{text}",
-            reply_markup=keyboard,
-        )
+        await update.effective_message.reply_photo(photo=file_id)
     elif media_type == "video" and file_id:
-        await update.effective_message.reply_video(
-            video=file_id,
-            caption=f"📋 پیش‌نمایش پست:\n\n{text}",
-            reply_markup=keyboard,
-        )
-    else:
-        await update.effective_message.reply_text(
-            f"📋 پیش‌نمایش پست:\n\n{text}", reply_markup=keyboard
-        )
+        await update.effective_message.reply_video(video=file_id)
+
+    await update.effective_message.reply_text(
+        f"📋 پیش‌نمایش پست:\n\n{text}", reply_markup=keyboard
+    )
     return PREVIEW
 
 
@@ -263,18 +257,16 @@ async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         try:
             price_per_gram = await get_active_price()
         except ValueError as exc:
-            await query.answer()
-            await query.message.reply_text(f"⚠️ {exc}")
+            await query.answer(str(exc), show_alert=True)
             return PREVIEW
         from templates.message_template import format_price
         final_price = int(float(data["weight"]) * price_per_gram * (1 + float(data["fee"]) / 100))
-        await query.answer()
-        await query.message.reply_text(
-            f"💰 قیمت لحظه‌ای:\n\n"
+        await query.answer(
             f"✨ {data['product_name']}\n"
-            f"🔸 وزن: {data['weight']} گرم\n"
-            f"🔸 فی: {format_price(price_per_gram)} تومان\n"
-            f"🔅 قیمت نهایی: {format_price(final_price)} تومان"
+            f"وزن: {data['weight']} گرم\n"
+            f"فی: {format_price(price_per_gram)} تومان\n"
+            f"قیمت نهایی: {format_price(final_price)} تومان",
+            show_alert=True,
         )
         return PREVIEW
 
@@ -534,8 +526,7 @@ async def _show_edit_menu(
         ]
         for i, key in enumerate(FIELD_KEYS)
     ]
-    # edit_message_text fails on photo/video messages — send a new message instead
-    await query.message.reply_text(
+    await query.edit_message_text(
         "✏️ کدام فیلد را می‌خواهید ویرایش کنید؟",
         reply_markup=InlineKeyboardMarkup(buttons),
     )
@@ -617,7 +608,7 @@ async def edit_value_media(
 async def _cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     context.user_data.clear()
-    await query.message.reply_text("❌ ایجاد پست لغو شد.")
+    await query.edit_message_text("❌ ایجاد پست لغو شد.")
     await query.answer()
     return ConversationHandler.END
 
