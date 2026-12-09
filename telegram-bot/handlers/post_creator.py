@@ -237,30 +237,34 @@ async def receive_media(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
 
 async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
-    await query.answer()
     data_str = query.data
 
     if data_str == CB_CONFIRM:
+        await query.answer()
         context.user_data["send_channel"] = True
         context.user_data["send_website"] = True
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_CONFIRM_BOTH:
+        await query.answer()
         context.user_data["send_channel"] = True
         context.user_data["send_website"] = True
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_CONFIRM_CHANNEL:
+        await query.answer()
         context.user_data["send_channel"] = True
         context.user_data["send_website"] = False
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_CONFIRM_WEBSITE:
+        await query.answer()
         context.user_data["send_channel"] = False
         context.user_data["send_website"] = True
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_EDIT:
+        await query.answer()
         return await _show_edit_menu(update, context)
 
     if data_str == CB_CANCEL:
@@ -274,7 +278,8 @@ async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
             await query.answer(str(exc), show_alert=True)
             return PREVIEW
         from templates.message_template import format_price
-        final_price = int(float(data["weight"]) * price_per_gram * (1 + float(data["fee"]) / 100))
+        profit = float(data.get("profit", 0))
+        final_price = int(float(data["weight"]) * price_per_gram * (1 + float(data["fee"]) / 100) * (1 + profit / 100))
         await query.answer(
             f"✨ {data['product_name']}\n"
             f"وزن: {data['weight']} گرم\n"
@@ -284,6 +289,7 @@ async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
         )
         return PREVIEW
 
+    await query.answer()
     return PREVIEW
 
 
