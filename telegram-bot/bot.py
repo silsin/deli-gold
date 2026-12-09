@@ -207,15 +207,6 @@ def main() -> None:
         )
     )
 
-    # Keyboard button router — lower priority than conversation handlers
-    application.add_handler(
-        MessageHandler(
-            filters.TEXT & filters.Regex(r"^(📝 پست جدید|⚙️ تنظیمات)$"),
-            keyboard_router,
-        ),
-        group=1,
-    )
-
     logger.info("Deligold bot starting…")
     application.run_polling(allowed_updates=["message", "callback_query", "channel_post"])
 
