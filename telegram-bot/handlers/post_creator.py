@@ -60,11 +60,6 @@ FIELDS = [
     ("product_code", "کد محصول"),
     ("media", "عکس / ویدیو"),
 ]
-    ("size", "سایز"),
-    ("fee", "اجرت (درصد)"),
-    ("product_code", "کد محصول"),
-    ("media", "عکس / ویدیو"),
-]
 
 FIELD_KEYS = [f[0] for f in FIELDS]
 FIELD_LABELS = {f[0]: f[1] for f in FIELDS}
