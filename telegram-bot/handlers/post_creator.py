@@ -300,26 +300,11 @@ async def _confirm_and_publish(
         product_name=data["product_name"],
         product_code=data["product_code"],
     )
-
-    public_url = await get_setting("website_public_url") or ""
-    product_slug = data.get("website_slug", "")
-
-    # Build price button — URL to product page if available, otherwise bot deep-link
-    if public_url and product_slug:
-        price_button = InlineKeyboardButton(
-            "استعلام قیمت لحظه‌ای 💰",
-            url=f"{public_url.rstrip('/')}/products/{product_slug}",
-        )
-    else:
-        bot_info = await context.bot.get_me()
-        price_button = InlineKeyboardButton(
-            "استعلام قیمت لحظه‌ای 💰",
-            url=f"https://t.me/{bot_info.username}?start=price_{post_id}",
-        )
+    cb_pq = CB_PRICE_QUERY_PREFIX + str(post_id)
 
     post_keyboard = InlineKeyboardMarkup(
         [
-            [price_button],
+            [InlineKeyboardButton("استعلام قیمت لحظه‌ای 💰", callback_data=cb_pq)],
             [InlineKeyboardButton("محصولات دیگر 🛍", url=products_url)],
         ]
     )
@@ -652,7 +637,6 @@ async def price_query_callback(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> None:
     query = update.callback_query
-    logger.info("price_query_callback triggered: data=%s from_user=%s", query.data, query.from_user)
 
     id_str = query.data[len(CB_PRICE_QUERY_PREFIX):]
     try:
@@ -749,8 +733,6 @@ def build_post_creator_handler() -> ConversationHandler:
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_EDIT}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CANCEL}$"),
                 CallbackQueryHandler(preview_callback, pattern=r"^preview_price$"),
-                # Explicitly ignore price-query callbacks so they fall to the standalone handler
-                CallbackQueryHandler(lambda u, c: None, pattern=f"^{CB_PRICE_QUERY_PREFIX}"),
             ],
             EDIT_FIELD: [
                 CallbackQueryHandler(
@@ -771,4 +753,7 @@ def build_post_creator_handler() -> ConversationHandler:
         },
         fallbacks=[CommandHandler("cancel", cancel_command)],
         allow_reentry=True,
+        per_chat=True,
+        per_user=True,
+        per_message=False,
     )
