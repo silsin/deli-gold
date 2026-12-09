@@ -59,6 +59,18 @@ CB_SETTINGS_CLOSE = "settings:close"
 CB_TOGGLE_WEBSITE_POST = "settings:toggle:website_post"
 CB_CHANGE_WEBSITE_URL = "settings:change:website_url"
 CB_CHANGE_WEBSITE_API_KEY = "settings:change:website_api_key"
+CB_TOGGLE_SECTION_PREFIX = "settings:toggle:section:"
+
+SECTION_TOGGLES = [
+    ("show_order_id",  "آیدی سفارش"),
+    ("show_phone1",    "تلفن ۱"),
+    ("show_phone2",    "تلفن ۲"),
+    ("show_address",   "آدرس"),
+    ("show_shipping",  "متن ارسال"),
+    ("show_instagram", "اینستاگرام"),
+    ("show_website",   "وبسایت"),
+    ("show_size",      "سایز"),
+]
 
 
 def _admin_check(update: Update) -> bool:
@@ -136,6 +148,7 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
             [InlineKeyboardButton("🔗 آدرس داخلی سایت", callback_data=CB_CHANGE_WEBSITE_URL)],
             [InlineKeyboardButton("🌍 آدرس عمومی سایت", callback_data=CB_CHANGE_PUBLIC_URL)],
             [InlineKeyboardButton("🔑 کلید API سایت", callback_data=CB_CHANGE_WEBSITE_API_KEY)],
+            [InlineKeyboardButton("👁 نمایش/پنهان بخش‌های پیام", callback_data="settings:sections")],
             [InlineKeyboardButton("❌ بستن", callback_data=CB_SETTINGS_CLOSE)],
         ]
     )
@@ -253,6 +266,28 @@ async def settings_callback(
         await query.edit_message_text("✅ تنظیمات بسته شد.")
         return ConversationHandler.END
 
+    if cb == "settings:sections":
+        keyboard = await _build_sections_keyboard()
+        await query.edit_message_text(
+            "👁 نمایش یا پنهان کردن بخش‌های پیام را انتخاب کنید:",
+            reply_markup=keyboard,
+        )
+        return SETTINGS_MENU
+
+    if cb == "settings:sections_back":
+        text, keyboard = await _build_settings_text_and_keyboard()
+        await query.edit_message_text(text, reply_markup=keyboard, parse_mode="HTML")
+        return SETTINGS_MENU
+
+    if cb.startswith(CB_TOGGLE_SECTION_PREFIX):
+        key = cb[len(CB_TOGGLE_SECTION_PREFIX):]
+        current = await get_setting(key)
+        new_val = "0" if current != "0" else "1"
+        await set_setting(key, new_val)
+        keyboard = await _build_sections_keyboard()
+        await query.edit_message_reply_markup(reply_markup=keyboard)
+        return SETTINGS_MENU
+
     return SETTINGS_MENU
 
 
@@ -352,6 +387,19 @@ async def receive_website_api_key(update: Update, context: ContextTypes.DEFAULT_
 
 async def receive_public_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     return await _simple_setting(update, "website_public_url", "آدرس عمومی سایت")
+
+
+async def _build_sections_keyboard() -> InlineKeyboardMarkup:
+    buttons = []
+    for key, label in SECTION_TOGGLES:
+        val = await get_setting(key)
+        icon = "✅" if val != "0" else "❌"
+        buttons.append([InlineKeyboardButton(
+            f"{icon} {label}",
+            callback_data=f"{CB_TOGGLE_SECTION_PREFIX}{key}"
+        )])
+    buttons.append([InlineKeyboardButton("🔙 بازگشت", callback_data="settings:sections_back")])
+    return InlineKeyboardMarkup(buttons)
 
 
 async def cancel_settings(

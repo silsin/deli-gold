@@ -46,6 +46,15 @@ async def init_db() -> None:
             "website_url": "",
             "website_api_key": "",
             "website_public_url": "",
+            # Section toggles (1=show, 0=hide)
+            "show_order_id": "1",
+            "show_phone1": "1",
+            "show_phone2": "1",
+            "show_address": "1",
+            "show_shipping": "1",
+            "show_instagram": "1",
+            "show_website": "1",
+            "show_size": "1",
         }
         for key, value in defaults.items():
             await db.execute(
