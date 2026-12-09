@@ -170,6 +170,19 @@ async def prices_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await update.message.reply_text("\n".join(lines), parse_mode="HTML")
 
 
+async def test_alert(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("تست پاپ‌آپ", callback_data="test_alert")
+    ]])
+    await update.message.reply_text("روی دکمه کلیک کن:", reply_markup=keyboard)
+
+
+async def test_alert_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer("این یک پاپ‌آپ تست است! ✅", show_alert=True)
+
+
 def main() -> None:
     if not config.BOT_TOKEN:
         raise RuntimeError(
@@ -205,6 +218,8 @@ def main() -> None:
     # Conversation handlers
     application.add_handler(CommandHandler("start", start_command))
     application.add_handler(CommandHandler("prices", prices_command))
+    application.add_handler(CommandHandler("testalert", test_alert))
+    application.add_handler(CallbackQueryHandler(test_alert_callback, pattern="^test_alert$"))
     application.add_handler(build_post_creator_handler())
     application.add_handler(build_settings_handler())
 
