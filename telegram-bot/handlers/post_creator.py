@@ -122,8 +122,8 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
             [InlineKeyboardButton("🌐 فقط سایت", callback_data=CB_CONFIRM_WEBSITE),
              InlineKeyboardButton("✏️ ویرایش", callback_data=CB_EDIT)],
             [InlineKeyboardButton("❌ لغو", callback_data=CB_CANCEL)],
-            [InlineKeyboardButton("استعلام قیمت لحظه‌ای 💰", callback_data="preview_price")],
-            [InlineKeyboardButton("محصولات دیگر 🛍", url=await get_setting("products_url") or "https://maarble.ir")],
+            [InlineKeyboardButton("استعلام قیمت لحظه‌ای", callback_data="preview_price", style=KeyboardButtonStyle.PRIMARY)],
+            [InlineKeyboardButton("محصولات دیگر", url=await get_setting("products_url") or "https://maarble.ir", style=KeyboardButtonStyle.SUCCESS)],
         ]
     )
 
