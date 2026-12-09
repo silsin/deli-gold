@@ -107,3 +107,6 @@ async def get_pending_post(post_id: int) -> dict | None:
                 "product_name": row[2],
                 "product_code": row[3],
             }
+
+# Alias for use outside handlers
+get_pending_post_public = get_pending_post

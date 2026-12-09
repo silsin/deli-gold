@@ -300,11 +300,26 @@ async def _confirm_and_publish(
         product_name=data["product_name"],
         product_code=data["product_code"],
     )
-    cb_pq = CB_PRICE_QUERY_PREFIX + str(post_id)  # e.g. "pq:42" — always < 64 bytes
+
+    public_url = await get_setting("website_public_url") or ""
+    product_slug = data.get("website_slug", "")
+
+    # Build price button — URL to product page if available, otherwise bot deep-link
+    if public_url and product_slug:
+        price_button = InlineKeyboardButton(
+            "استعلام قیمت لحظه‌ای 💰",
+            url=f"{public_url.rstrip('/')}/products/{product_slug}",
+        )
+    else:
+        bot_info = await context.bot.get_me()
+        price_button = InlineKeyboardButton(
+            "استعلام قیمت لحظه‌ای 💰",
+            url=f"https://t.me/{bot_info.username}?start=price_{post_id}",
+        )
 
     post_keyboard = InlineKeyboardMarkup(
         [
-            [InlineKeyboardButton("استعلام قیمت لحظه‌ای 💰", callback_data=cb_pq)],
+            [price_button],
             [InlineKeyboardButton("محصولات دیگر 🛍", url=products_url)],
         ]
     )
@@ -495,6 +510,8 @@ async def _post_to_website(
         result = await create_product(website_url, api_key, payload)
         product_slug = result.get("slug", "")
         public_url = await get_setting("website_public_url") or website_url
+        # Store slug so channel post price button can link to product page
+        context.user_data["website_slug"] = product_slug
         await query.message.reply_text(
             f"✅ محصول در سایت ثبت شد: {public_url.rstrip('/')}/products/{product_slug}"
         )

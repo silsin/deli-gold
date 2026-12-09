@@ -43,12 +43,54 @@ MAIN_KEYBOARD = ReplyKeyboardMarkup(
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     from config import ADMIN_IDS
-    if update.effective_user.id not in ADMIN_IDS:
-        await update.message.reply_text("⛔ شما دسترسی ادمین ندارید.")
+    user_id = update.effective_user.id
+
+    # Handle deep-link price query: /start price_<post_id>
+    if context.args and context.args[0].startswith("price_"):
+        try:
+            post_id = int(context.args[0][6:])
+            await _send_price_message(update, context, post_id)
+            return
+        except (ValueError, IndexError):
+            pass
+
+    if user_id not in ADMIN_IDS:
+        await update.message.reply_text("سلام! برای استعلام قیمت روی دکمه محصول کلیک کنید.")
         return
     await update.message.reply_text(
         "سلام! 👋\nاز دکمه‌های زیر استفاده کنید:",
         reply_markup=MAIN_KEYBOARD,
+    )
+
+
+async def _send_price_message(update: Update, context, post_id: int) -> None:
+    from handlers.post_creator import get_pending_post_public
+    from handlers.price_fetcher import get_active_price
+    from templates.message_template import format_price
+
+    post = await get_pending_post_public(post_id)
+    if not post:
+        await update.message.reply_text("اطلاعات محصول یافت نشد.")
+        return
+
+    try:
+        price_per_gram = await get_active_price()
+    except ValueError as exc:
+        await update.message.reply_text(f"⚠️ {exc}")
+        return
+
+    weight = post["weight"]
+    fee = post["fee"]
+    final_price = int(weight * price_per_gram * (1 + fee / 100))
+
+    await update.message.reply_text(
+        f"💰 استعلام قیمت لحظه‌ای\n\n"
+        f"✨ {post['product_name']}\n"
+        f"🔸 وزن: {weight} گرم\n"
+        f"🔸 اجرت: {fee}٪\n"
+        f"🔸 فی لحظه‌ای: {format_price(price_per_gram)} تومان\n"
+        f"🔅 قیمت نهایی: {format_price(final_price)} تومان\n"
+        f"🔑 کد محصول: {post['product_code']}"
     )
 
 
