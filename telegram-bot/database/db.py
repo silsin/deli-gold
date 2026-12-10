@@ -52,6 +52,9 @@ async def init_db() -> None:
             "website_url": "",
             "website_api_key": "",
             "website_public_url": "",
+            "bale_token": "",
+            "bale_channel_id": "",
+            "bale_enabled": "0",
             # Section toggles (1=show, 0=hide)
             "show_order_id": "1",
             "show_phone1": "1",

@@ -38,7 +38,9 @@ logger = logging.getLogger(__name__)
     AWAIT_WEBSITE_URL,
     AWAIT_WEBSITE_API_KEY,
     AWAIT_PUBLIC_URL,
-) = range(14)
+    AWAIT_BALE_TOKEN,
+    AWAIT_BALE_CHANNEL,
+) = range(16)
 
 # Callback data
 CB_SOURCE_DELIGOLD = "settings:source:deligold"
@@ -59,6 +61,9 @@ CB_SETTINGS_CLOSE = "settings:close"
 CB_TOGGLE_WEBSITE_POST = "settings:toggle:website_post"
 CB_CHANGE_WEBSITE_URL = "settings:change:website_url"
 CB_CHANGE_WEBSITE_API_KEY = "settings:change:website_api_key"
+CB_TOGGLE_BALE = "settings:toggle:bale"
+CB_CHANGE_BALE_TOKEN = "settings:change:bale_token"
+CB_CHANGE_BALE_CHANNEL = "settings:change:bale_channel"
 CB_TOGGLE_SECTION_PREFIX = "settings:toggle:section:"
 
 SECTION_TOGGLES = [
@@ -95,6 +100,9 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
     website_post_enabled = await get_setting("website_post_enabled") or "0"
     website_url = await get_setting("website_url") or "تنظیم نشده"
     website_api_key = await get_setting("website_api_key") or "تنظیم نشده"
+    bale_enabled = await get_setting("bale_enabled") or "0"
+    bale_token = await get_setting("bale_token") or ""
+    bale_channel = await get_setting("bale_channel_id") or "تنظیم نشده"
 
     source_label = "دلیگلد 🟢" if source == "deligold" else "اکباری 🟢"
     other_source_label = "اکباری" if source == "deligold" else "دلیگلد"
@@ -125,8 +133,14 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
         "<b>ارسال به سایت:</b>\n"
         f"🔸 وضعیت: {website_post_label}\n"
         f"🔸 آدرس سایت: {website_url}\n"
-        f"🔸 کلید API: {masked_key}"
+        f"🔸 کلید API: {masked_key}\n\n"
+        "<b>بله:</b>\n"
+        f"🔸 وضعیت: {'فعال ✅' if bale_enabled == '1' else 'غیرفعال ❌'}\n"
+        f"🔸 کانال: {bale_channel}\n"
+        f"🔸 توکن: {'تنظیم شده ✅' if bale_token else 'تنظیم نشده ❌'}"
     )
+
+    bale_toggle_label = "🔵 بله: فعال" if bale_enabled == "1" else "🔵 بله: غیرفعال"
 
     keyboard = InlineKeyboardMarkup(
         [
@@ -149,6 +163,9 @@ async def _build_settings_text_and_keyboard() -> tuple[str, InlineKeyboardMarkup
             [InlineKeyboardButton("🔗 آدرس داخلی سایت", callback_data=CB_CHANGE_WEBSITE_URL)],
             [InlineKeyboardButton("🌍 آدرس عمومی سایت", callback_data=CB_CHANGE_PUBLIC_URL)],
             [InlineKeyboardButton("🔑 کلید API سایت", callback_data=CB_CHANGE_WEBSITE_API_KEY)],
+            [InlineKeyboardButton(bale_toggle_label, callback_data=CB_TOGGLE_BALE)],
+            [InlineKeyboardButton("🔵 توکن بله", callback_data=CB_CHANGE_BALE_TOKEN),
+             InlineKeyboardButton("🔵 کانال بله", callback_data=CB_CHANGE_BALE_CHANNEL)],
             [InlineKeyboardButton("👁 نمایش/پنهان بخش‌های پیام", callback_data="settings:sections")],
             [InlineKeyboardButton("❌ بستن", callback_data=CB_SETTINGS_CLOSE)],
         ]
@@ -262,6 +279,21 @@ async def settings_callback(
     if cb == CB_CHANGE_PUBLIC_URL:
         await query.edit_message_text("🌍 آدرس عمومی سایت را وارد کنید (مثال: https://deligold.ir):")
         return AWAIT_PUBLIC_URL
+
+    if cb == CB_TOGGLE_BALE:
+        current = await get_setting("bale_enabled") or "0"
+        await set_setting("bale_enabled", "0" if current == "1" else "1")
+        text, keyboard = await _build_settings_text_and_keyboard()
+        await query.edit_message_text(text, reply_markup=keyboard, parse_mode="HTML")
+        return SETTINGS_MENU
+
+    if cb == CB_CHANGE_BALE_TOKEN:
+        await query.edit_message_text("🔵 توکن بات بله را وارد کنید:")
+        return AWAIT_BALE_TOKEN
+
+    if cb == CB_CHANGE_BALE_CHANNEL:
+        await query.edit_message_text("🔵 آیدی کانال بله را وارد کنید (مثال: @dellygold):")
+        return AWAIT_BALE_CHANNEL
 
     if cb == CB_SETTINGS_CLOSE:
         await query.edit_message_text("✅ تنظیمات بسته شد.")
@@ -389,6 +421,12 @@ async def receive_website_api_key(update: Update, context: ContextTypes.DEFAULT_
 async def receive_public_url(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     return await _simple_setting(update, "website_public_url", "آدرس عمومی سایت")
 
+async def receive_bale_token(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    return await _simple_setting(update, "bale_token", "توکن بله")
+
+async def receive_bale_channel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    return await _simple_setting(update, "bale_channel_id", "کانال بله")
+
 
 async def _build_sections_keyboard() -> InlineKeyboardMarkup:
     buttons = []
@@ -462,6 +500,12 @@ def build_settings_handler() -> ConversationHandler:
             ],
             AWAIT_PUBLIC_URL: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_public_url)
+            ],
+            AWAIT_BALE_TOKEN: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_bale_token)
+            ],
+            AWAIT_BALE_CHANNEL: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, receive_bale_channel)
             ],
         },
         fallbacks=[CommandHandler("cancel", cancel_settings)],

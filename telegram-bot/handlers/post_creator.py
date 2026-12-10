@@ -68,7 +68,9 @@ FIELD_LABELS = {f[0]: f[1] for f in FIELDS}
 # Callback data prefixes
 CB_CONFIRM = "post:confirm"
 CB_CONFIRM_BOTH = "post:confirm:both"
+CB_CONFIRM_ALL = "post:confirm:all"
 CB_CONFIRM_CHANNEL = "post:confirm:channel"
+CB_CONFIRM_BALE = "post:confirm:bale"
 CB_CONFIRM_WEBSITE = "post:confirm:website"
 CB_EDIT = "post:edit"
 CB_CANCEL = "post:cancel"
@@ -117,11 +119,12 @@ async def _send_preview(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
 
     keyboard = InlineKeyboardMarkup(
         [
-            [InlineKeyboardButton("✅ کانال و سایت", callback_data=CB_CONFIRM_BOTH),
-             InlineKeyboardButton("📢 فقط کانال", callback_data=CB_CONFIRM_CHANNEL)],
-            [InlineKeyboardButton("🌐 فقط سایت", callback_data=CB_CONFIRM_WEBSITE),
-             InlineKeyboardButton("✏️ ویرایش", callback_data=CB_EDIT)],
-            [InlineKeyboardButton("❌ لغو", callback_data=CB_CANCEL)],
+            [InlineKeyboardButton("📤 ارسال به همه", callback_data=CB_CONFIRM_ALL)],
+            [InlineKeyboardButton("📢 تلگرام", callback_data=CB_CONFIRM_CHANNEL),
+             InlineKeyboardButton("🔵 بله", callback_data=CB_CONFIRM_BALE),
+             InlineKeyboardButton("🌐 سایت", callback_data=CB_CONFIRM_WEBSITE)],
+            [InlineKeyboardButton("✏️ ویرایش", callback_data=CB_EDIT),
+             InlineKeyboardButton("❌ لغو", callback_data=CB_CANCEL)],
             [InlineKeyboardButton("استعلام قیمت لحظه‌ای", callback_data="preview_price", style=KeyboardButtonStyle.PRIMARY)],
             [InlineKeyboardButton("محصولات دیگر", url=await get_setting("products_url") or "https://maarble.ir", style=KeyboardButtonStyle.SUCCESS)],
         ]
@@ -242,24 +245,42 @@ async def preview_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     if data_str == CB_CONFIRM:
         await query.answer()
         context.user_data["send_channel"] = True
+        context.user_data["send_bale"] = True
+        context.user_data["send_website"] = True
+        return await _confirm_and_publish(update, context)
+
+    if data_str == CB_CONFIRM_ALL:
+        await query.answer()
+        context.user_data["send_channel"] = True
+        context.user_data["send_bale"] = True
         context.user_data["send_website"] = True
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_CONFIRM_BOTH:
         await query.answer()
         context.user_data["send_channel"] = True
+        context.user_data["send_bale"] = False
         context.user_data["send_website"] = True
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_CONFIRM_CHANNEL:
         await query.answer()
         context.user_data["send_channel"] = True
+        context.user_data["send_bale"] = False
+        context.user_data["send_website"] = False
+        return await _confirm_and_publish(update, context)
+
+    if data_str == CB_CONFIRM_BALE:
+        await query.answer()
+        context.user_data["send_channel"] = False
+        context.user_data["send_bale"] = True
         context.user_data["send_website"] = False
         return await _confirm_and_publish(update, context)
 
     if data_str == CB_CONFIRM_WEBSITE:
         await query.answer()
         context.user_data["send_channel"] = False
+        context.user_data["send_bale"] = False
         context.user_data["send_website"] = True
         return await _confirm_and_publish(update, context)
 
@@ -340,35 +361,47 @@ async def _confirm_and_publish(
 
     channel_ok = False
     send_channel = data.get("send_channel", True)
+    send_bale = data.get("send_bale", False)
     send_website = data.get("send_website", False)
 
     if send_channel:
         try:
             if media_type == "photo":
-                await bot.send_photo(
-                    chat_id=channel_id,
-                    photo=file_id,
-                    caption=text,
-                    reply_markup=post_keyboard,
-                )
+                await bot.send_photo(chat_id=channel_id, photo=file_id, caption=text, reply_markup=post_keyboard)
             elif media_type == "video":
-                await bot.send_video(
-                    chat_id=channel_id,
-                    video=file_id,
-                    caption=text,
-                    reply_markup=post_keyboard,
-                )
+                await bot.send_video(chat_id=channel_id, video=file_id, caption=text, reply_markup=post_keyboard)
             else:
-                await bot.send_message(
-                    chat_id=channel_id,
-                    text=text,
-                    reply_markup=post_keyboard,
-                )
+                await bot.send_message(chat_id=channel_id, text=text, reply_markup=post_keyboard)
             channel_ok = True
-            await query.message.reply_text("✅ پست با موفقیت در کانال منتشر شد!")
+            await query.message.reply_text("✅ پست با موفقیت در کانال تلگرام منتشر شد!")
         except Exception as exc:
-            logger.exception("Failed to publish post")
-            await query.message.reply_text(f"❌ خطا در ارسال به کانال:\n{exc}")
+            logger.exception("Failed to publish to Telegram")
+            await query.message.reply_text(f"❌ خطا در ارسال به تلگرام:\n{exc}")
+
+    if send_bale:
+        bale_token = await get_setting("bale_token") or ""
+        bale_channel = await get_setting("bale_channel_id") or ""
+        if not bale_token or not bale_channel:
+            await query.message.reply_text("⚠️ توکن یا کانال بله تنظیم نشده است.")
+        else:
+            try:
+                from handlers.bale_publisher import send_photo as bale_photo, send_video as bale_video, send_message as bale_msg
+                bale_keyboard = {
+                    "inline_keyboard": [
+                        [{"text": "استعلام قیمت لحظه‌ای", "callback_data": cb_pq}],
+                        [{"text": "محصولات دیگر", "url": products_url}],
+                    ]
+                }
+                if media_type == "photo":
+                    await bale_photo(bale_token, bale_channel, file_id, text, bale_keyboard)
+                elif media_type == "video":
+                    await bale_video(bale_token, bale_channel, file_id, text, bale_keyboard)
+                else:
+                    await bale_msg(bale_token, bale_channel, text, bale_keyboard)
+                await query.message.reply_text("✅ پست با موفقیت در کانال بله منتشر شد!")
+            except Exception as exc:
+                logger.exception("Failed to publish to Bale")
+                await query.message.reply_text(f"❌ خطا در ارسال به بله:\n{exc}")
 
     # ── Optional website posting ──────────────────────────────────────────
     if send_website:
@@ -772,8 +805,10 @@ def build_post_creator_handler() -> ConversationHandler:
             ],
             PREVIEW: [
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM}$"),
+                CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_ALL}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_BOTH}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_CHANNEL}$"),
+                CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_BALE}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CONFIRM_WEBSITE}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_EDIT}$"),
                 CallbackQueryHandler(preview_callback, pattern=f"^{CB_CANCEL}$"),
