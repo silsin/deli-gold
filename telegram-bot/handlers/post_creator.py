@@ -392,10 +392,17 @@ async def _confirm_and_publish(
                         [{"text": "محصولات دیگر", "url": products_url}],
                     ]
                 }
-                if media_type == "photo":
-                    await bale_photo(bale_token, bale_channel, file_id, text, bale_keyboard)
-                elif media_type == "video":
-                    await bale_video(bale_token, bale_channel, file_id, text, bale_keyboard)
+                # Download from Telegram first, then upload to Bale
+                if media_type in ("photo", "video") and file_id:
+                    tg_file = await bot.get_file(file_id)
+                    file_bytes = bytes(await tg_file.download_as_bytearray())
+                    path = tg_file.file_path or ""
+                    ext = path.rsplit(".", 1)[-1].lower() if "." in path else ("mp4" if media_type == "video" else "jpg")
+                    filename = f"media.{ext}"
+                    if media_type == "photo":
+                        await bale_photo(bale_token, bale_channel, file_bytes, filename, text, bale_keyboard)
+                    else:
+                        await bale_video(bale_token, bale_channel, file_bytes, filename, text, bale_keyboard)
                 else:
                     await bale_msg(bale_token, bale_channel, text, bale_keyboard)
                 await query.message.reply_text("✅ پست با موفقیت در کانال بله منتشر شد!")
