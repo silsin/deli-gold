@@ -388,7 +388,6 @@ async def _confirm_and_publish(
                 from handlers.bale_publisher import send_photo as bale_photo, send_video as bale_video, send_message as bale_msg
                 bale_keyboard = {
                     "inline_keyboard": [
-                        [{"text": "استعلام قیمت لحظه‌ای", "callback_data": cb_pq}],
                         [{"text": "محصولات دیگر", "url": products_url}],
                     ]
                 }
