@@ -79,6 +79,7 @@ CB_PRICE_QUERY_PREFIX = "pq:"        # used on published posts
 CB_PRODUCTS_BTN = "products_link"    # handled in bot.py
 CB_CATEGORY_PREFIX = "post:cat:"     # category selection after channel send
 CB_SKIP_CATEGORY = "skip_category"
+CB_CAT_NAV_PREFIX = "post:catnav:"   # navigate into a parent's children
 
 
 # ---------------------------------------------------------------------------
@@ -420,7 +421,7 @@ async def _confirm_and_publish(
 async def _ask_category(
     update: Update, context: ContextTypes.DEFAULT_TYPE
 ) -> int:
-    """Fetch categories from the website and present an inline keyboard."""
+    """Fetch categories from the website and present an inline keyboard (top-level only)."""
     website_url = await get_setting("website_url") or ""
     api_key = await get_setting("website_api_key") or ""
 
@@ -449,15 +450,72 @@ async def _ask_category(
         context.user_data.clear()
         return ConversationHandler.END
 
-    # Build keyboard — one button per category, plus a skip button
-    buttons = [
-        [InlineKeyboardButton(cat["name"], callback_data=f"{CB_CATEGORY_PREFIX}{cat['id']}")]
-        for cat in cats
+    # Store the full flat list for use in navigation
+    context.user_data["all_categories"] = cats
+
+    # Filter to top-level items (parent_id is None, "", or absent)
+    top_level = [
+        cat for cat in cats
+        if not cat.get("parent_id")
     ]
+
+    # Build keyboard: parent categories get a nav button, leaves get direct selection
+    buttons = []
+    for cat in top_level:
+        child_count = cat.get("child_count", 0) or 0
+        if child_count > 0:
+            cb = CB_CAT_NAV_PREFIX + str(cat["id"])
+        else:
+            cb = CB_CATEGORY_PREFIX + str(cat["id"])
+        buttons.append([InlineKeyboardButton(cat["name"], callback_data=cb)])
     buttons.append([InlineKeyboardButton("⏭ رد کردن", callback_data=CB_SKIP_CATEGORY)])
 
     await update.callback_query.message.reply_text(
         "🌐 دسته‌بندی محصول در سایت را انتخاب کنید:",
+        reply_markup=InlineKeyboardMarkup(buttons),
+    )
+    return SELECT_CATEGORY
+
+
+async def cat_nav_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Handle navigation into a parent category's children."""
+    query = update.callback_query
+    await query.answer()
+
+    parent_id = query.data[len(CB_CAT_NAV_PREFIX):]
+
+    if parent_id == "back":
+        # Re-show top-level categories
+        all_cats = context.user_data.get("all_categories", [])
+        top_level = [cat for cat in all_cats if not cat.get("parent_id")]
+        buttons = []
+        for cat in top_level:
+            child_count = cat.get("child_count", 0) or 0
+            if child_count > 0:
+                cb = CB_CAT_NAV_PREFIX + str(cat["id"])
+            else:
+                cb = CB_CATEGORY_PREFIX + str(cat["id"])
+            buttons.append([InlineKeyboardButton(cat["name"], callback_data=cb)])
+        buttons.append([InlineKeyboardButton("⏭ رد کردن", callback_data=CB_SKIP_CATEGORY)])
+        await query.edit_message_text(
+            "🌐 دسته‌بندی محصول در سایت را انتخاب کنید:",
+            reply_markup=InlineKeyboardMarkup(buttons),
+        )
+        return SELECT_CATEGORY
+
+    # Show children of the selected parent
+    all_cats = context.user_data.get("all_categories", [])
+    children = [cat for cat in all_cats if str(cat.get("parent_id", "")) == str(parent_id)]
+
+    buttons = []
+    for cat in children:
+        cb = CB_CATEGORY_PREFIX + str(cat["id"])
+        buttons.append([InlineKeyboardButton(cat["name"], callback_data=cb)])
+    buttons.append([InlineKeyboardButton("🔙 بازگشت", callback_data=CB_CAT_NAV_PREFIX + "back")])
+    buttons.append([InlineKeyboardButton("⏭ رد کردن", callback_data=CB_SKIP_CATEGORY)])
+
+    await query.edit_message_text(
+        "🌐 زیر دسته‌بندی را انتخاب کنید:",
         reply_markup=InlineKeyboardMarkup(buttons),
     )
     return SELECT_CATEGORY
@@ -788,6 +846,10 @@ def build_post_creator_handler() -> ConversationHandler:
                 MessageHandler(filters.PHOTO | filters.VIDEO, edit_value_media),
             ],
             SELECT_CATEGORY: [
+                CallbackQueryHandler(
+                    cat_nav_callback,
+                    pattern=rf"^{CB_CAT_NAV_PREFIX}",
+                ),
                 CallbackQueryHandler(
                     category_callback,
                     pattern=rf"^({CB_CATEGORY_PREFIX}|{CB_SKIP_CATEGORY})",
