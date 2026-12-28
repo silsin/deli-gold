@@ -40,7 +40,12 @@ async def fetch_categories(website_url: str, api_key: str) -> list[dict]:
                 else:
                     rows = []
                 return [
-                    {"id": str(row.get("id", "")), "name": str(row.get("name", ""))}
+                    {
+                        "id": str(row.get("id", "")),
+                        "name": str(row.get("name", "")),
+                        "parent_id": row.get("parent_id") or None,
+                        "child_count": int(row.get("child_count") or 0),
+                    }
                     for row in rows
                     if row.get("id") and row.get("name")
                 ]
