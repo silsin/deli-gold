@@ -113,7 +113,21 @@ export default function AdminProductsPage() {
       })),
       specs: (p.specs ?? []).map(s => ({ label: s.label, value: s.value })),
     });
-    setAddMode("custom");
+    setAddMode("easy");
+    setEasyForm({
+      name: p.name,
+      categoryId: p.category ? (categories.find(c => c.name === p.category.name)?.id || "") : "",
+      weight: String(p.weight),
+      ajrat_percent: p.ajrat_percent !== null ? String(p.ajrat_percent) : "7.5",
+      profit_percent: p.profit_percent != null && p.profit_percent !== 0 ? String(p.profit_percent) : "3",
+      images: imgs,
+      featured: p.featured,
+      published: p.published,
+      express_shipping: p.express_shipping === 1,
+      low_wage: p.low_wage === 1,
+      coin: p.coin === 1,
+      new_arrival: p.new_arrival === 1,
+    });
     setErr(""); setShowModal(true);
   }
 
@@ -232,8 +246,8 @@ export default function AdminProductsPage() {
         specs: [],
         description: null,
       };
-      const res = await fetch("/api/products", {
-        method: "POST",
+      const res = await fetch(editId ? `/api/products/${editId}` : "/api/products", {
+        method: editId ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -501,17 +515,15 @@ export default function AdminProductsPage() {
                 <button onClick={()=>setShowModal(false)} style={{ background:"none", border:"none", color:"#888", cursor:"pointer" }}><X size={18}/></button>
               </div>
 
-              {/* Tab toggle — only shown for new products */}
-              {!editId && (
-                <div style={{ padding:"14px 22px 0", display:"flex", gap:"8px" }}>
-                  {([["easy","آسان (Easy)"],["custom","سفارشی (Custom)"]] as const).map(([mode, label]) => (
-                    <button key={mode} onClick={() => setAddMode(mode)}
-                      style={{ flex:1, padding:"9px", borderRadius:"8px", border:`2px solid ${addMode===mode?"#d4af37":"#333"}`, backgroundColor:addMode===mode?"rgba(212,175,55,0.12)":"transparent", color:addMode===mode?"#d4af37":"#888", fontSize:"13px", fontWeight:"700", cursor:"pointer", fontFamily:"inherit", transition:"all 0.15s" }}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {/* Tab toggle */}
+              <div style={{ padding:"14px 22px 0", display:"flex", gap:"8px" }}>
+                {([["easy","آسان (Easy)"],["custom","سفارشی (Custom)"]] as const).map(([mode, label]) => (
+                  <button key={mode} onClick={() => setAddMode(mode)}
+                    style={{ flex:1, padding:"9px", borderRadius:"8px", border:`2px solid ${addMode===mode?"#d4af37":"#333"}`, backgroundColor:addMode===mode?"rgba(212,175,55,0.12)":"transparent", color:addMode===mode?"#d4af37":"#888", fontSize:"13px", fontWeight:"700", cursor:"pointer", fontFamily:"inherit", transition:"all 0.15s" }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
 
               <div style={{ padding:"22px" }}>
                 {err && <div style={{ backgroundColor:"rgba(239,68,68,0.1)", border:"1px solid rgba(239,68,68,0.3)", borderRadius:"6px", padding:"10px", marginBottom:"14px", color:"#f87171", fontSize:"13px" }}>{err}</div>}
@@ -519,7 +531,7 @@ export default function AdminProductsPage() {
                 {/* ════════════════════════════════════════════
                     EASY MODE
                     ════════════════════════════════════════════ */}
-                {!editId && addMode === "easy" && (() => {
+                {addMode === "easy" && (() => {
                   const easyW = parseFloat(easyForm.weight) || 0;
                   const easyAjrat = parseFloat(easyForm.ajrat_percent) || 0;
                   const easyProfit = parseFloat(easyForm.profit_percent) || 0;
@@ -630,7 +642,7 @@ export default function AdminProductsPage() {
                 {/* ════════════════════════════════════════════
                     CUSTOM MODE (existing form unchanged)
                     ════════════════════════════════════════════ */}
-                {(editId || addMode === "custom") && (<>
+                {addMode === "custom" && (<>
 
                 {/* ── Images ── */}
                 <p style={{ color:"#d4af37", fontSize:"11px", fontWeight:"700", letterSpacing:"1px", marginBottom:"10px" }}>تصاویر محصول</p>
