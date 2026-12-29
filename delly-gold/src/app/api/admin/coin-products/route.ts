@@ -74,6 +74,7 @@ export async function POST(req: NextRequest) {
       // Coins follow the gold rate by default (their base is derived from it
       // anyway) — the admin can lock one from the product form if needed.
       fixed_price: 0,
+      profit_percent: 0,
       variants: "[]",
       specs: "[]",
     });

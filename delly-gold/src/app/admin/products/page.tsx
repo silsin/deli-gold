@@ -11,10 +11,12 @@ interface Product {
   karat: number; stock: number; featured: boolean; published: boolean;
   express_shipping: number;
   low_wage: number;
+  coin?: number;
   new_arrival?: number;
   ajrat_override: number; ajrat_percent: number | null; ajrat_fixed: number | null;
   /** 1 = «قیمت ثابت» — exempt from live gold pricing. */
   fixed_price?: number;
+  profit_percent?: number;
   images: string; videos: string; category: { name: string };
   variants?: { id: string; weight: number; price: number; stock: number }[];
   specs?: { label: string; value: string }[];
@@ -31,10 +33,12 @@ const empty = {
   stock: "0", categoryId: "", featured: false, published: true,
   express_shipping: false,
   low_wage: false,
+  coin: false,
   new_arrival: false,
   images: [] as string[], videos: [] as string[],
   ajrat_override: false, ajrat_percent: "", ajrat_fixed: "",
   fixed_price: false,
+  profit_percent: "",
   variants: [] as VariantDraft[], specs: [] as SpecDraft[],
 };
 
@@ -55,8 +59,11 @@ export default function AdminProductsPage() {
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [priceBusy, setPriceBusy]   = useState(false);
   const [goldNote, setGoldNote]     = useState("");
+  const [addMode, setAddMode]       = useState<"easy" | "custom">("easy");
+  const [easyForm, setEasyForm]     = useState({ name: "", categoryId: "", weight: "", ajrat_percent: "7.5", profit_percent: "3", images: [] as string[] });
   const fileRef                     = useRef<HTMLInputElement>(null);
   const videoRef                    = useRef<HTMLInputElement>(null);
+  const easyFileRef                 = useRef<HTMLInputElement>(null);
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
@@ -76,7 +83,7 @@ export default function AdminProductsPage() {
     fetch("/api/admin/gold-price").then(r => r.json()).then(d => { if (d.success) setGoldPrice(d.data.price); });
   }, []);
 
-  function openCreate() { setEditId(null); setForm({ ...empty }); setErr(""); setShowModal(true); }
+  function openCreate() { setEditId(null); setForm({ ...empty }); setErr(""); setAddMode("easy"); setEasyForm({ name: "", categoryId: "", weight: "", ajrat_percent: "7.5", profit_percent: "3", images: [] }); setShowModal(true); }
 
   function openEdit(p: Product) {
     let imgs: string[] = [];
@@ -92,6 +99,7 @@ export default function AdminProductsPage() {
       featured: p.featured, published: p.published,
       express_shipping: p.express_shipping === 1,
       low_wage: p.low_wage === 1,
+      coin: p.coin === 1,
       new_arrival: p.new_arrival === 1,
       images: imgs,
       videos: vids,
@@ -99,11 +107,13 @@ export default function AdminProductsPage() {
       ajrat_percent: p.ajrat_percent !== null ? String(p.ajrat_percent) : "",
       ajrat_fixed:   p.ajrat_fixed   !== null ? String(p.ajrat_fixed)   : "",
       fixed_price:   p.fixed_price === 1,
+      profit_percent: p.profit_percent != null && p.profit_percent !== 0 ? String(p.profit_percent) : "",
       variants: (p.variants ?? []).map(v => ({
         id: v.id, weight: String(v.weight), price: String(v.price), stock: String(v.stock),
       })),
       specs: (p.specs ?? []).map(s => ({ label: s.label, value: s.value })),
     });
+    setAddMode("custom");
     setErr(""); setShowModal(true);
   }
 
@@ -114,6 +124,18 @@ export default function AdminProductsPage() {
       const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
       const d   = await res.json();
       if (d.success) setForm(f => ({ ...f, images: [...f.images, d.data.url] }));
+      else setErr(d.error || "خطا در آپلود");
+    } catch { setErr("خطای شبکه در آپلود"); }
+    finally { setUploading(false); }
+  }
+
+  async function uploadEasyImage(file: File) {
+    setUploading(true);
+    try {
+      const fd = new FormData(); fd.append("file", file);
+      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+      const d   = await res.json();
+      if (d.success) setEasyForm(f => ({ ...f, images: [...f.images, d.data.url] }));
       else setErr(d.error || "خطا در آپلود");
     } catch { setErr("خطای شبکه در آپلود"); }
     finally { setUploading(false); }
@@ -150,6 +172,7 @@ export default function AdminProductsPage() {
         ajrat_percent: form.ajrat_override && form.ajrat_percent !== "" ? parseFloat(form.ajrat_percent) : null,
         ajrat_fixed:   form.ajrat_override && form.ajrat_fixed   !== "" ? parseFloat(form.ajrat_fixed)   : null,
         fixed_price:   form.fixed_price,
+        profit_percent: form.profit_percent !== "" ? parseFloat(form.profit_percent) : 0,
         variants: form.variants
           .map(v => ({ id: v.id, weight: parseFloat(v.weight), price: parseFloat(v.price), stock: parseInt(v.stock) || 0 }))
           .filter(v => v.weight > 0 && v.price > 0),
@@ -159,6 +182,58 @@ export default function AdminProductsPage() {
       };
       const res = await fetch(editId ? `/api/products/${editId}` : "/api/products", {
         method: editId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await res.json();
+      if (!res.ok) { setErr(d.error || "خطا"); return; }
+      setShowModal(false); fetchProducts();
+    } catch { setErr("خطای شبکه"); }
+    finally { setSaving(false); }
+  }
+
+  async function handleEasySave() {
+    setSaving(true); setErr("");
+    try {
+      if (!easyForm.name.trim()) { setErr("نام محصول الزامی است"); setSaving(false); return; }
+      if (!easyForm.categoryId) { setErr("دسته‌بندی الزامی است"); setSaving(false); return; }
+      const w = parseFloat(easyForm.weight);
+      if (!w || w <= 0) { setErr("وزن الزامی است"); setSaving(false); return; }
+      const ajratPct = parseFloat(easyForm.ajrat_percent) || 0;
+      const profitPct = parseFloat(easyForm.profit_percent) || 0;
+      // Get live gold price for the base price at submit time
+      const gram = await ensureGoldRate();
+      if (gram <= 0) { setErr("قیمت لحظه‌ای طلا در دسترس نیست — اتصال را بررسی کنید"); setSaving(false); return; }
+      const basePrice = Math.round(gram * w * 1); // karat=18, so karat/18=1
+      const slug = easyForm.name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-\u0600-\u06FF]/g, "").replace(/[\u0600-\u06FF]/g, c => c);
+      const safeSlug = easyForm.name.toLowerCase().trim().replace(/[\s]+/g, "-").replace(/[^a-z0-9-]/g, "") || `product-${Date.now()}`;
+      const payload = {
+        name: easyForm.name.trim(),
+        slug: safeSlug,
+        price: basePrice,
+        weight: w,
+        karat: 18,
+        stock: 1,
+        categoryId: easyForm.categoryId,
+        published: true,
+        images: easyForm.images,
+        videos: [],
+        featured: false,
+        express_shipping: false,
+        low_wage: false,
+        coin: false,
+        new_arrival: false,
+        ajrat_override: ajratPct > 0,
+        ajrat_percent: ajratPct > 0 ? ajratPct : null,
+        ajrat_fixed: null,
+        fixed_price: false,
+        profit_percent: profitPct,
+        variants: [],
+        specs: [],
+        description: null,
+      };
+      const res = await fetch("/api/products", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
@@ -191,6 +266,7 @@ export default function AdminProductsPage() {
       ajrat_override: form.ajrat_override ? 1 : 0,
       ajrat_percent: form.ajrat_override && form.ajrat_percent !== "" ? parseFloat(form.ajrat_percent) : null,
       ajrat_fixed:   form.ajrat_override && form.ajrat_fixed   !== "" ? parseFloat(form.ajrat_fixed)   : null,
+      profit_percent: form.profit_percent !== "" ? parseFloat(form.profit_percent) : 0,
     },
     {
       gold_markup_percent: gs.gold_markup_percent,
@@ -425,8 +501,112 @@ export default function AdminProductsPage() {
                 <button onClick={()=>setShowModal(false)} style={{ background:"none", border:"none", color:"#888", cursor:"pointer" }}><X size={18}/></button>
               </div>
 
+              {/* Tab toggle — only shown for new products */}
+              {!editId && (
+                <div style={{ padding:"14px 22px 0", display:"flex", gap:"8px" }}>
+                  {([["easy","آسان (Easy)"],["custom","سفارشی (Custom)"]] as const).map(([mode, label]) => (
+                    <button key={mode} onClick={() => setAddMode(mode)}
+                      style={{ flex:1, padding:"9px", borderRadius:"8px", border:`2px solid ${addMode===mode?"#d4af37":"#333"}`, backgroundColor:addMode===mode?"rgba(212,175,55,0.12)":"transparent", color:addMode===mode?"#d4af37":"#888", fontSize:"13px", fontWeight:"700", cursor:"pointer", fontFamily:"inherit", transition:"all 0.15s" }}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
               <div style={{ padding:"22px" }}>
                 {err && <div style={{ backgroundColor:"rgba(239,68,68,0.1)", border:"1px solid rgba(239,68,68,0.3)", borderRadius:"6px", padding:"10px", marginBottom:"14px", color:"#f87171", fontSize:"13px" }}>{err}</div>}
+
+                {/* ════════════════════════════════════════════
+                    EASY MODE
+                    ════════════════════════════════════════════ */}
+                {!editId && addMode === "easy" && (() => {
+                  const easyW = parseFloat(easyForm.weight) || 0;
+                  const easyAjrat = parseFloat(easyForm.ajrat_percent) || 0;
+                  const easyProfit = parseFloat(easyForm.profit_percent) || 0;
+                  const easyBase = goldPrice > 0 && easyW > 0 ? Math.round(goldPrice * easyW) : 0;
+                  const easyFinal = easyBase > 0 ? Math.round(easyBase * (1 + easyAjrat / 100) * (1 + easyProfit / 100)) : 0;
+                  return (
+                    <div>
+                      <div style={{ marginBottom:"12px" }}>
+                        <label style={lb}>نام محصول *</label>
+                        <input style={inp} value={easyForm.name} onChange={e => setEasyForm(f => ({ ...f, name: e.target.value }))} placeholder="مثلاً: النگو طلا"/>
+                      </div>
+                      <div style={{ marginBottom:"12px" }}>
+                        <label style={lb}>دسته‌بندی *</label>
+                        <select value={easyForm.categoryId} onChange={e => setEasyForm(f => ({ ...f, categoryId: e.target.value }))} style={inp}>
+                          <option value="">انتخاب کنید</option>
+                          {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                      </div>
+                      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px", marginBottom:"12px" }}>
+                        <div>
+                          <label style={lb}>وزن گرم *</label>
+                          <input type="number" style={inp} value={easyForm.weight} onChange={e => setEasyForm(f => ({ ...f, weight: e.target.value }))} min="0" step="0.01" placeholder="4.5"/>
+                        </div>
+                        <div>
+                          <label style={lb}>اجرت % *</label>
+                          <input type="number" style={inp} value={easyForm.ajrat_percent} onChange={e => setEasyForm(f => ({ ...f, ajrat_percent: e.target.value }))} min="0" step="0.5" placeholder="7.5"/>
+                        </div>
+                        <div>
+                          <label style={lb}>سود % *</label>
+                          <input type="number" style={inp} value={easyForm.profit_percent} onChange={e => setEasyForm(f => ({ ...f, profit_percent: e.target.value }))} min="0" step="0.5" placeholder="3"/>
+                        </div>
+                      </div>
+
+                      {/* Images */}
+                      <p style={{ color:"#d4af37", fontSize:"11px", fontWeight:"700", letterSpacing:"1px", marginBottom:"8px" }}>تصاویر</p>
+                      <input ref={easyFileRef} type="file" accept="image/*" multiple onChange={e => { Array.from(e.target.files || []).forEach(f => uploadEasyImage(f)); e.target.value = ""; }} style={{ display:"none" }}/>
+                      <div style={{ display:"flex", gap:"8px", flexWrap:"wrap", marginBottom:"14px" }}>
+                        {easyForm.images.map((img, i) => (
+                          <div key={i} style={{ position:"relative", width:"64px", height:"64px" }}>
+                            <img src={img} alt="" style={{ width:"64px", height:"64px", objectFit:"cover", borderRadius:"7px", border:"1px solid #333" }}/>
+                            <button onClick={() => setEasyForm(f => ({ ...f, images: f.images.filter((_, j) => j !== i) }))} style={{ position:"absolute", top:"-5px", right:"-5px", width:"17px", height:"17px", borderRadius:"50%", backgroundColor:"#ef4444", border:"none", color:"#fff", cursor:"pointer", display:"flex", alignItems:"center", justifyContent:"center", fontSize:"9px" }}><X size={9}/></button>
+                          </div>
+                        ))}
+                        <button onClick={() => easyFileRef.current?.click()} disabled={uploading}
+                          style={{ width:"64px", height:"64px", backgroundColor:"#121212", border:"2px dashed #333", borderRadius:"7px", cursor:"pointer", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:"4px", color:"#555" }}>
+                          <Upload size={16} color="#555"/>
+                          <span style={{ fontSize:"9px" }}>{uploading ? "آپلود..." : "افزودن"}</span>
+                        </button>
+                      </div>
+
+                      {/* Live price preview */}
+                      <div style={{ backgroundColor:"rgba(212,175,55,0.05)", border:"1px solid rgba(212,175,55,0.2)", borderRadius:"8px", padding:"12px 14px", marginBottom:"16px" }}>
+                        <p style={{ color:"#888", fontSize:"11px", marginBottom:"8px", fontWeight:"600" }}>پیش‌نمایش قیمت</p>
+                        {goldPrice > 0 ? (
+                          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"6px" }}>
+                            {[
+                              { l:"قیمت پایه", v:easyBase, live:true },
+                              { l:`اجرت (${easyAjrat}%)`, v:easyBase>0?Math.round(easyBase*easyAjrat/100):0 },
+                              { l:`قیمت نهایی (+سود ${easyProfit}%)`, v:easyFinal, h:true },
+                            ].map(it => (
+                              <div key={it.l} style={{ backgroundColor:it.h?"rgba(212,175,55,0.12)":it.live?"rgba(16,185,129,0.08)":"#121212", border:`1px solid ${it.h?"rgba(212,175,55,0.3)":it.live?"rgba(16,185,129,0.35)":"#222"}`, borderRadius:"6px", padding:"8px 10px", textAlign:"center" }}>
+                                <p style={{ color:"#666", fontSize:"9px", marginBottom:"3px" }}>{it.l}</p>
+                                <p style={{ color:it.h?"#d4af37":it.live?"#10b981":"#fff", fontSize:"12px", fontWeight:"700" }}>{it.v.toLocaleString("fa-IR")}<span style={{ color:"#555", fontSize:"9px", marginRight:"2px" }}>ت</span></p>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <p style={{ color:"#555", fontSize:"12px" }}>قیمت لحظه‌ای طلا در دسترس نیست — قیمت پس از ثبت بارگذاری می‌شود</p>
+                        )}
+                        {goldPrice > 0 && <p style={{ color:"#555", fontSize:"9px", marginTop:"6px", textAlign:"center" }}>طلای ۱۸ع: {goldPrice.toLocaleString("fa-IR")} ت/گرم</p>}
+                      </div>
+
+                      <div style={{ display:"flex", gap:"10px" }}>
+                        <button onClick={handleEasySave} disabled={saving || uploading}
+                          style={{ flex:1, backgroundColor:saving?"#a08020":"#d4af37", color:"#000", border:"none", borderRadius:"6px", padding:"11px", fontWeight:"700", fontSize:"14px", cursor:saving?"not-allowed":"pointer", fontFamily:"inherit" }}>
+                          {saving ? "در حال ذخیره..." : "ثبت محصول"}
+                        </button>
+                        <button onClick={() => setShowModal(false)} style={{ flex:1, backgroundColor:"transparent", color:"#888", border:"1px solid #333", borderRadius:"6px", padding:"11px", cursor:"pointer", fontFamily:"inherit" }}>انصراف</button>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* ════════════════════════════════════════════
+                    CUSTOM MODE (existing form unchanged)
+                    ════════════════════════════════════════════ */}
+                {(editId || addMode === "custom") && (<>
 
                 {/* ── Images ── */}
                 <p style={{ color:"#d4af37", fontSize:"11px", fontWeight:"700", letterSpacing:"1px", marginBottom:"10px" }}>تصاویر محصول</p>
@@ -504,7 +684,7 @@ export default function AdminProductsPage() {
                     </select>
                   </div>
                   <div style={{ display:"flex", gap:"14px", paddingTop:"20px", flexWrap:"wrap" }}>
-                    {[{k:"featured",l:"ویژه"},{k:"published",l:"منتشر"},{k:"express_shipping",l:"ارسال فوری"},{k:"low_wage",l:"کم اجرت"},{k:"new_arrival",l:"جدیدترین"}].map(t=>(
+                    {[{k:"featured",l:"ویژه"},{k:"published",l:"منتشر"},{k:"express_shipping",l:"ارسال فوری"},{k:"low_wage",l:"کم اجرت"},{k:"coin",l:"سکه و آبشده"},{k:"new_arrival",l:"جدیدترین"}].map(t=>(
                       <label key={t.k} style={{ display:"flex", alignItems:"center", gap:"6px", cursor:"pointer", color:"#ccc", fontSize:"13px" }}>
                         <input type="checkbox" checked={(form as Record<string,unknown>)[t.k] as boolean} onChange={e=>setForm(f=>({...f,[t.k]:e.target.checked}))}/>
                         {t.l}
@@ -581,6 +761,12 @@ export default function AdminProductsPage() {
                       </div>
                     </div>
                   )}
+                </div>
+                {/* سود % — extra profit multiplier on top of (base + ajrat + tax) */}
+                <div style={{ backgroundColor:"#121212", border:"1px solid #2a2a2a", borderRadius:"8px", padding:"12px 14px", marginBottom:"18px" }}>
+                  <label style={{ color:"#888", fontSize:"12px", display:"block", marginBottom:"4px" }}>سود % (اختیاری)</label>
+                  <input type="number" style={{...inp,direction:"ltr"}} value={form.profit_percent} onChange={e=>setForm(f=>({...f,profit_percent:e.target.value}))} min="0" max="100" step="0.5" placeholder="0"/>
+                  <p style={{ color:"#555", fontSize:"10px", marginTop:"4px" }}>قیمت نهایی = (پایه + اجرت + مالیات) × (۱ + سود٪ / ۱۰۰)</p>
                 </div>
                 {/* Weight variants — the PDP turns each row into a selectable weight pill */}
                 <div style={{ marginBottom:"18px" }}>
@@ -690,6 +876,7 @@ export default function AdminProductsPage() {
                   </button>
                   <button onClick={()=>setShowModal(false)} style={{ flex:1, backgroundColor:"transparent", color:"#888", border:"1px solid #333", borderRadius:"6px", padding:"11px", cursor:"pointer", fontFamily:"inherit" }}>انصراف</button>
                 </div>
+                </>)}
               </div>
             </div>
           </div>

@@ -39,6 +39,8 @@ export interface ProductPricingInput {
   ajrat_fixed: number | null;
   /** 1 = «قیمت ثابت» — this product keeps its stored base and ignores gold. */
   fixed_price?: number;
+  /** % سود اضافی — finalPrice = (base + ajrat + tax) × (1 + profitPct/100). */
+  profit_percent?: number | null;
 }
 
 export interface PricingResult {
@@ -58,6 +60,8 @@ export interface PricingResult {
   karat: number;
   /** True when live pricing is on but this product is locked to a fixed price. */
   isLocked: boolean;
+  /** The profit % applied on top of (base + ajrat + tax). */
+  profitPct: number;
 }
 
 function isLivePricingOn(settings: AjratSettings): boolean {
@@ -122,7 +126,9 @@ export function calcFinalPrice(
 
   const ajrat = Math.round(basePrice * (markupPct / 100) + fixedFee * product.weight);
   const tax = taxPct > 0 ? Math.round(ajrat * (taxPct / 100)) : 0;
-  const finalPrice = basePrice + ajrat + tax;
+  const profitPct = product.profit_percent != null ? product.profit_percent : 0;
+  const subtotal = basePrice + ajrat + tax;
+  const finalPrice = profitPct > 0 ? Math.round(subtotal * (1 + profitPct / 100)) : subtotal;
 
   return {
     ajrat,
@@ -137,5 +143,6 @@ export function calcFinalPrice(
     liveRate,
     karat,
     isLocked,
+    profitPct,
   };
 }

@@ -1,0 +1,15 @@
+{
+  "verdict": "CHANGES_REQUESTED",
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "blocker",
+      "file": "telegram-bot/handlers/website_publisher.py",
+      "lines": "42-46",
+      "title": "fetch_categories strips parent_id and child_count, making all navigation logic dead",
+      "detail": "fetch_categories returns only {id, name} dicts. parent_id and child_count are always absent. In _ask_category every category passes the top_level filter (parent_id is falsy when missing) and every category gets CB_CATEGORY_PREFIX because child_count defaults to 0 — no CB_CAT_NAV_PREFIX button is ever created. In cat_nav_callback the children filter can never match. The feature silently falls back to the old flat list at runtime.",
+      "correction": "Add parent_id and child_count to the return dict in fetch_categories: {'id': str(row.get('id','')), 'name': str(row.get('name','')), 'parent_id': row.get('parent_id'), 'child_count': int(row.get('child_count') or 0)}. No changes are needed in post_creator.py."
+    }
+  ],
+  "reviewDoc": "d:\\deligold\\.agents\\tasks\\hier-cat\\review.md"
+}

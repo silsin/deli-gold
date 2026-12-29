@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
       weight,
       karat,
       ajrat_percent,
+      profit_percent,
       price,
       slug,
       category_id,
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
       weight?: number;
       karat?: number;
       ajrat_percent?: number;
+      profit_percent?: number;
       price?: number;
       slug?: string;
       category_id?: string;
@@ -83,6 +85,7 @@ export async function POST(req: NextRequest) {
       ajrat_fixed: null,
       ajrat_override: typeof ajrat_percent === "number" ? 1 : 0,
       fixed_price: 0,
+      profit_percent: typeof profit_percent === "number" ? profit_percent : 0,
       category_id: typeof category_id === "string" ? category_id : "",
     });
 

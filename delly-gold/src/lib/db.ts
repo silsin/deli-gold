@@ -61,6 +61,7 @@ function ensureSchema(db: DatabaseSync) {
   ensureProductNewArrivalColumn(db);
   ensureProductVariantsSpecsColumns(db);
   ensureProductFixedPriceColumn(db);
+  ensureProductProfitPercentColumn(db);
   ensureOrderItemExtrasColumns(db);
   ensureProductReviewsTable(db);
   ensureCategoryParentColumn(db);
@@ -134,6 +135,11 @@ function ensureProductNewArrivalColumn(db: DatabaseSync) {
 /** «قیمت ثابت» lock — product keeps its stored base even when live pricing is on. */
 function ensureProductFixedPriceColumn(db: DatabaseSync) {
   ensureColumns(db, "products", { fixed_price: "INTEGER NOT NULL DEFAULT 0" });
+}
+
+/** «سود %» — added by migration 033; ensure it at runtime too. */
+function ensureProductProfitPercentColumn(db: DatabaseSync) {
+  ensureColumns(db, "products", { profit_percent: "REAL NOT NULL DEFAULT 0" });
 }
 
 /** Add any missing columns to a table — shared by the runtime schema guards. */
@@ -469,6 +475,8 @@ export interface Product {
   ajrat_override: number;
   /** 1 = «قیمت ثابت» — keeps the stored base even when live pricing is on. */
   fixed_price: number;
+  /** % سود اضافی روی قیمت نهایی — finalPrice *= (1 + profit_percent/100). */
+  profit_percent: number;
   category_id: string; created_at: string; updated_at: string;
 }
 
@@ -522,8 +530,8 @@ export const products = {
   create(data: Omit<Product, "created_at" | "updated_at">) {
     const id = generateId();
     getDb().prepare(
-      "INSERT INTO products (id, name, slug, description, price, weight, karat, stock, images, videos, featured, published, express_shipping, low_wage, coin, new_arrival, variants, specs, category_id, ajrat_percent, ajrat_fixed, ajrat_override, fixed_price) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(id, data.name, data.slug, data.description ?? null, data.price, data.weight, data.karat, data.stock, data.images, data.videos ?? "[]", data.featured, data.published, data.express_shipping ?? 0, data.low_wage ?? 0, data.coin ?? 0, data.new_arrival ?? 0, data.variants ?? "[]", data.specs ?? "[]", data.category_id, data.ajrat_percent ?? null, data.ajrat_fixed ?? null, data.ajrat_override ?? 0, data.fixed_price ?? 0);
+      "INSERT INTO products (id, name, slug, description, price, weight, karat, stock, images, videos, featured, published, express_shipping, low_wage, coin, new_arrival, variants, specs, category_id, ajrat_percent, ajrat_fixed, ajrat_override, fixed_price, profit_percent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    ).run(id, data.name, data.slug, data.description ?? null, data.price, data.weight, data.karat, data.stock, data.images, data.videos ?? "[]", data.featured, data.published, data.express_shipping ?? 0, data.low_wage ?? 0, data.coin ?? 0, data.new_arrival ?? 0, data.variants ?? "[]", data.specs ?? "[]", data.category_id, data.ajrat_percent ?? null, data.ajrat_fixed ?? null, data.ajrat_override ?? 0, data.fixed_price ?? 0, data.profit_percent ?? 0);
     return products.findById(id)!;
   },
   update(id: string, data: Partial<Omit<Product, "id" | "created_at" | "updated_at">>) {
