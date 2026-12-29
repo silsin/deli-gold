@@ -60,7 +60,7 @@ export default function AdminProductsPage() {
   const [priceBusy, setPriceBusy]   = useState(false);
   const [goldNote, setGoldNote]     = useState("");
   const [addMode, setAddMode]       = useState<"easy" | "custom">("easy");
-  const [easyForm, setEasyForm]     = useState({ name: "", categoryId: "", weight: "", ajrat_percent: "7.5", profit_percent: "3", images: [] as string[] });
+  const [easyForm, setEasyForm]     = useState({ name: "", categoryId: "", weight: "", ajrat_percent: "7.5", profit_percent: "3", images: [] as string[], featured: false, published: true, express_shipping: false, low_wage: false, coin: false, new_arrival: false });
   const fileRef                     = useRef<HTMLInputElement>(null);
   const videoRef                    = useRef<HTMLInputElement>(null);
   const easyFileRef                 = useRef<HTMLInputElement>(null);
@@ -83,7 +83,7 @@ export default function AdminProductsPage() {
     fetch("/api/admin/gold-price").then(r => r.json()).then(d => { if (d.success) setGoldPrice(d.data.price); });
   }, []);
 
-  function openCreate() { setEditId(null); setForm({ ...empty }); setErr(""); setAddMode("easy"); setEasyForm({ name: "", categoryId: "", weight: "", ajrat_percent: "7.5", profit_percent: "3", images: [] }); setShowModal(true); }
+  function openCreate() { setEditId(null); setForm({ ...empty }); setErr(""); setAddMode("easy"); setEasyForm({ name: "", categoryId: "", weight: "", ajrat_percent: "7.5", profit_percent: "3", images: [], featured: false, published: true, express_shipping: false, low_wage: false, coin: false, new_arrival: false }); setShowModal(true); }
 
   function openEdit(p: Product) {
     let imgs: string[] = [];
@@ -218,11 +218,11 @@ export default function AdminProductsPage() {
         published: true,
         images: easyForm.images,
         videos: [],
-        featured: false,
-        express_shipping: false,
-        low_wage: false,
-        coin: false,
-        new_arrival: false,
+        featured: easyForm.featured,
+        express_shipping: easyForm.express_shipping,
+        low_wage: easyForm.low_wage,
+        coin: easyForm.coin,
+        new_arrival: easyForm.new_arrival,
         ajrat_override: ajratPct > 0,
         ajrat_percent: ajratPct > 0 ? ajratPct : null,
         ajrat_fixed: null,
@@ -538,11 +538,35 @@ export default function AdminProductsPage() {
                           {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </select>
                       </div>
-                      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:"10px", marginBottom:"12px" }}>
-                        <div>
-                          <label style={lb}>وزن گرم *</label>
-                          <input type="number" style={inp} value={easyForm.weight} onChange={e => setEasyForm(f => ({ ...f, weight: e.target.value }))} min="0" step="0.01" placeholder="4.5"/>
-                        </div>
+                      <div style={{ marginBottom:"12px" }}>
+                        <label style={lb}>وزن گرم *</label>
+                        <input type="number" style={inp} value={easyForm.weight} onChange={e => setEasyForm(f => ({ ...f, weight: e.target.value }))} min="0" step="0.01" placeholder="4.5"/>
+                      </div>
+
+                      {/* Flags */}
+                      <p style={{ color:"#d4af37", fontSize:"11px", fontWeight:"700", letterSpacing:"1px", marginBottom:"8px" }}>ویژگی‌ها</p>
+                      <div style={{ display:"flex", gap:"14px", flexWrap:"wrap", marginBottom:"14px", backgroundColor:"#121212", border:"1px solid #2a2a2a", borderRadius:"8px", padding:"10px 14px" }}>
+                        {([
+                          { k:"featured",     l:"ویژه" },
+                          { k:"published",    l:"منتشر" },
+                          { k:"express_shipping", l:"ارسال فوری" },
+                          { k:"low_wage",     l:"کم اجرت" },
+                          { k:"coin",         l:"سکه و آبشده" },
+                          { k:"new_arrival",  l:"جدیدترین" },
+                        ] as const).map(t => (
+                          <label key={t.k} style={{ display:"flex", alignItems:"center", gap:"6px", cursor:"pointer", color:"#ccc", fontSize:"13px" }}>
+                            <input type="checkbox"
+                              checked={!!(easyForm as Record<string,unknown>)[t.k]}
+                              onChange={e => setEasyForm(f => ({ ...f, [t.k]: e.target.checked }))}
+                            />
+                            {t.l}
+                          </label>
+                        ))}
+                      </div>
+
+                      {/* Pricing section */}
+                      <p style={{ color:"#d4af37", fontSize:"11px", fontWeight:"700", letterSpacing:"1px", marginBottom:"8px" }}>قیمت‌گذاری و اجرت</p>
+                      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:"10px", marginBottom:"14px", backgroundColor:"#121212", border:"1px solid #2a2a2a", borderRadius:"8px", padding:"10px 14px" }}>
                         <div>
                           <label style={lb}>اجرت % *</label>
                           <input type="number" style={inp} value={easyForm.ajrat_percent} onChange={e => setEasyForm(f => ({ ...f, ajrat_percent: e.target.value }))} min="0" step="0.5" placeholder="7.5"/>
