@@ -5,7 +5,8 @@
  */
 
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
-import { PrismaClient } from "@prisma/client";
+import pkg from "@prisma/client";
+const { PrismaClient } = pkg;
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
