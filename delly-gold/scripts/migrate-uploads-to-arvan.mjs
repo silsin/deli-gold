@@ -101,8 +101,8 @@ async function main() {
     const contentType = MIME[ext] ?? "application/octet-stream";
 
     // Skip if already migrated
-    const alreadyProduct  = db.prepare("SELECT id FROM Product WHERE images LIKE ?").get(`%${arvanUrl}%`);
-    const alreadyCategory = db.prepare("SELECT id FROM Category WHERE image = ?").get(arvanUrl);
+    const alreadyProduct  = db.prepare("SELECT id FROM products WHERE images LIKE ?").get(`%${arvanUrl}%`);
+    const alreadyCategory = db.prepare("SELECT id FROM categories WHERE image = ?").get(arvanUrl);
     if (alreadyProduct || alreadyCategory) {
       console.log(`  SKIP  ${filename} (already migrated)`);
       skipped++;
@@ -113,15 +113,15 @@ async function main() {
       const buffer = await fs.readFile(path.join(UPLOAD_DIR, filename));
       await uploadToArvan(buffer, filename, contentType);
 
-      // Update Product.images (JSON string — simple string replace)
-      const products = db.prepare("SELECT id, images FROM Product WHERE images LIKE ?").all(`%${localUrl}%`);
+      // Update products.images (JSON string — simple string replace)
+      const products = db.prepare("SELECT id, images FROM products WHERE images LIKE ?").all(`%${localUrl}%`);
       for (const p of products) {
         const updated = p.images.split(localUrl).join(arvanUrl);
-        db.prepare("UPDATE Product SET images = ? WHERE id = ?").run(updated, p.id);
+        db.prepare("UPDATE products SET images = ? WHERE id = ?").run(updated, p.id);
       }
 
-      // Update Category.image
-      db.prepare("UPDATE Category SET image = ? WHERE image = ?").run(arvanUrl, localUrl);
+      // Update categories.image
+      db.prepare("UPDATE categories SET image = ? WHERE image = ?").run(arvanUrl, localUrl);
 
       console.log(`  UP    ${filename}`);
       uploaded++;
