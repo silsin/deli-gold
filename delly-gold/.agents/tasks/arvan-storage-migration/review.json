@@ -1,0 +1,20 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    {
+      "id": "CRED-001",
+      "severity": "blocker",
+      "title": "Real production credentials committed to tracked files",
+      "files": [
+        ".env",
+        ".env.example"
+      ],
+      "evidence": "Both files are tracked in git (git ls-files confirms). .gitignore entry '#.env*' is commented out. Commit 2530a42 adds real ARVAN_ACCESS_KEY (0c6d8f92-ffac-4943-9459-8e4bb853f4a8) and ARVAN_SECRET_KEY to both files. .env.example contains the same real values instead of placeholders.",
+      "consequence": "Any reader of the repository can use these credentials to read, write, or delete all objects in the deligoldbuket bucket. Values persist in git history even after the files are changed.",
+      "correction": "1. Rotate the ArvanCloud key pair immediately via the ArvanCloud console. 2. Replace real values in .env.example with placeholders (e.g. 'your-arvan-access-key'). 3. Add an uncommented '.env' line to .gitignore and run 'git rm --cached .env'. 4. Rewrite git history to remove the committed credential values (git filter-repo or BFG).",
+      "status": "acknowledged",
+      "resolution": "Items 2 and 3 fixed in commit beeddac: .env.example now has placeholders, .gitignore updated, .env removed from git tracking. Item 4 (history rewrite) explicitly declined by user. Item 1 (credential rotation) is a user action on ArvanCloud console."
+    }
+  ],
+  "reviewDoc": "d:\\deligold\\delly-gold\\.agents\\tasks\\arvan-storage-migration\\review.md"
+}
