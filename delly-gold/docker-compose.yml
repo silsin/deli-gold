@@ -26,6 +26,10 @@ services:
       - TELEGRAM_ADMIN_IDS=${TELEGRAM_ADMIN_IDS:-}
       - TELEGRAM_ADMIN_PIN=${TELEGRAM_ADMIN_PIN:-1234}
       - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
+      - ARVAN_ACCESS_KEY=${ARVAN_ACCESS_KEY:-}
+      - ARVAN_SECRET_KEY=${ARVAN_SECRET_KEY:-}
+      - ARVAN_BUCKET=${ARVAN_BUCKET:-}
+      - ARVAN_ENDPOINT=${ARVAN_ENDPOINT:-}
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:3000/api/products"]
       interval: 30s

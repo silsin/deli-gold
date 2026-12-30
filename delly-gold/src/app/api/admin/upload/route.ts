@@ -4,6 +4,7 @@ import { error, serverError } from "@/lib/response";
 import { NextResponse } from "next/server";
 import { writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { isArvanConfigured, uploadToArvan } from "@/lib/arvan-storage";
 
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), "public", "uploads");
 // In Docker, UPLOAD_DIR is set to /app/data/uploads (same persistent volume as DB)
@@ -36,16 +37,28 @@ export async function POST(req: NextRequest) {
     if (isVideo && file.size > MAX_VIDEO_SIZE) return error("حجم ویدیو بیش از ۵۰ مگابایت است");
     if (!isVideo && file.size > MAX_IMAGE_SIZE) return error("حجم فایل بیش از ۵ مگابایت است");
 
-    // Create upload dir
-    mkdirSync(UPLOAD_DIR, { recursive: true });
-
     // Unique filename
     const ext  = file.name.split(".").pop()?.toLowerCase() || "jpg";
     const name = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+    const buf = Buffer.from(await file.arrayBuffer());
+
+    // Try ArvanCloud first; fall back to local disk
+    if (isArvanConfigured()) {
+      try {
+        const arvanUrl = await uploadToArvan(buf, name, file.type);
+        return NextResponse.json({ success: true, data: { url: arvanUrl, name } });
+      } catch (err) {
+        console.error("ArvanCloud upload failed, falling back to local:", err);
+      }
+    }
+
+    // Create upload dir
+    mkdirSync(UPLOAD_DIR, { recursive: true });
+
     const filePath = path.join(UPLOAD_DIR, name);
 
     // Write to disk
-    const buf = Buffer.from(await file.arrayBuffer());
     writeFileSync(filePath, buf);
 
     const publicUrl = `/api/uploads/${name}`;
